@@ -1,6 +1,7 @@
 import { describe, it, expect } from './runner.js';
 import { writeLog } from './bbl-writer.js';
 import { simulateFlight } from './sim.js';
+import { FakeFlightController } from './fake-fc.js';
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -114,6 +115,45 @@ describe('UI smoke test', () => {
     await until(() => !doc.getElementById('results').hidden);
     expect.ok(!doc.querySelector('.size-ask'), 'no question for a known craft');
     expect.equal(doc.getElementById('sizeSelect').value, 'whoop65');
+    frame.remove();
+  });
+
+  it('downloads a log over USB from a simulated quad and analyses it', async () => {
+    const { frame, win, doc, errors } = await openApp();
+    const sim = simulateFlight({ seed: 6, seconds: 8 });
+    const log = writeLog(sim.frames, { headers: { ...sim.headers, 'Craft name': 'USBQUAD' }, iInterval: 64 });
+    const fake = new FakeFlightController({ flash: log, craftName: 'USBQUAD', faults: { crcEvery: 13 } });
+    await win.__availTune.connectPort(fake);
+    const dlg = doc.getElementById('dlg-usb');
+    expect.ok(dlg.open, 'dialog open');
+    expect.ok(/USBQUAD/.test(dlg.textContent) && /Betaflight 4\.5\.1/.test(dlg.textContent), 'shows the quad');
+    expect.ok(/used/.test(dlg.textContent), 'shows flash usage');
+    dlg.querySelector('[data-act="download"]').click();
+    await until(() => !doc.getElementById('results').hidden, 30000);
+    expect.ok(!dlg.open, 'dialog closed after download');
+    expect.ok(/downloaded over USB/.test(doc.getElementById('fileInfo').textContent));
+    expect.ok(doc.getElementById('saveBbl'), 'save a copy button');
+    expect.equal(doc.querySelector('#summary .stat-value').textContent, 'USBQUAD');
+    expect.ok(!fake.isOpen, 'port closed afterwards');
+    expect.ok(!fake.erased && fake.received.every((c) => [1, 2, 3, 4, 10, 70, 71].includes(c)), 'read-only traffic');
+    expect.equal(errors.length, 0, errors.join(' | '));
+    frame.remove();
+  });
+
+  it('explains a busy port and an empty flash in the USB dialog', async () => {
+    const { frame, win, doc } = await openApp();
+    await win.__availTune.connectPort(new FakeFlightController({ openError: new DOMException('Failed to open serial port.', 'NetworkError') }));
+    const dlg = doc.getElementById('dlg-usb');
+    expect.ok(/Betaflight Configurator/.test(dlg.textContent), 'busy port message');
+    expect.ok(dlg.querySelector('[data-act="connect"]'), 'try again button');
+    await win.__availTune.connectPort(new FakeFlightController({ flash: new Uint8Array(0) }));
+    expect.ok(/flash is empty/.test(dlg.textContent), 'empty flash message');
+    expect.ok(!dlg.querySelector('[data-act="download"]'), 'no download button');
+    dlg.close();
+    await wait(50);
+    doc.getElementById('usbBtn').click();
+    expect.ok(/Plug the quad/.test(dlg.textContent), 'reopening starts from step one, not a stale connection');
+    dlg.close();
     frame.remove();
   });
 

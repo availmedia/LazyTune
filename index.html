@@ -33,6 +33,12 @@
           <span class="dz-title">Drop a .BBL or .BFL file</span>
           <span class="dz-sub">or click to browse. Nothing leaves your computer.</span>
         </label>
+        <div class="or-divider"><span>or</span></div>
+        <button class="btn btn--block" id="usbBtn" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0-3-3m3 3 3-3M7 21h10M9 18h6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          Download from quad over USB
+        </button>
+        <p class="hint" id="usbHint">Read only. Chrome or Edge on a computer.</p>
         <div id="fileInfo" class="file-info" hidden></div>
         <div id="logPickerWrap" class="field" hidden>
           <label for="logPicker">Log in this file</label>
@@ -160,9 +166,16 @@
       <li>Leave the gyroUnfilt field on (Betaflight 4.3+ logs it by default), or set debug mode to <code>GYRO_SCALED</code>.</li>
       <li>Turn on bidirectional DShot so the log has motor RPM.</li>
       <li>Fly 1 to 3 minutes: snappy rolls and flips on roll and pitch, some quick direction changes, a few throttle punches and a bit of cruising.</li>
-      <li>Land, feel the motors, then copy the .BBL off the flight controller or SD card.</li>
+      <li>Land and feel the motors. Then either click <b>Download from quad over USB</b> here (Chrome or Edge, close Betaflight Configurator first), or save the log in Betaflight Configurator's Blackbox tab and drop the file in.</li>
+      <li>Erase the flash in Betaflight Configurator once you have the log. This app never erases anything.</li>
     </ol>
     <p>For Betaflight 2026.6 CHIRP logs: set blackbox debug mode to <code>CHIRP</code> and fly the chirp switch one axis at a time.</p>
+  </dialog>
+
+  <dialog id="dlg-usb" class="dialog">
+    <form method="dialog"><button class="dialog-close" aria-label="Close">&times;</button></form>
+    <h2>Download the blackbox log</h2>
+    <div id="usbBody"></div>
   </dialog>
 
   <script type="module" src="js/main.js"></script>

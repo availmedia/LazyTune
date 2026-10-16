@@ -168,6 +168,19 @@ select:hover { border-color: var(--border-strong); }
 .dropzone.compact svg { width: 18px; height: 18px; margin: 0; }
 .dropzone.compact .dz-sub { display: none; }
 .file-info { margin-top: 10px; font-size: 12.5px; color: var(--text-2); word-break: break-all; }
+.file-info .link-btn { padding: 2px 0; margin-top: 4px; color: var(--accent); }
+.or-divider { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 11.5px; margin: 10px 0; }
+.or-divider::before, .or-divider::after { content: ""; flex: 1; height: 1px; background: var(--border); }
+.btn--block { width: 100%; }
+.btn svg { width: 16px; height: 16px; flex: none; }
+.usb-steps { padding-left: 20px; display: grid; gap: 6px; margin: 0 0 14px; }
+.usb-actions { margin-top: 16px; }
+.usb-fc { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 14px; }
+.usb-fc > div { background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 10px 12px; display: grid; gap: 2px; min-width: 0; }
+.usb-fc b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.usb-flash { margin: 6px 0 10px; }
+.usb-flash-head { display: flex; justify-content: space-between; gap: 10px; font-size: 12.5px; color: var(--text-2); margin-bottom: 6px; flex-wrap: wrap; }
+#dlg-usb .callout { margin-top: 10px; }
 .file-info b { color: var(--text); }
 
 /* ------------------------------------------------------------ empty / loading */

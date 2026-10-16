@@ -5,6 +5,7 @@ import { buildCli, buildUndoCli } from './engine/cli.js';
 import { STYLES, SIZES, SIZE_ORDER, SIZE_ALIASES, getSize } from './engine/styles.js';
 import { SOURCES } from './engine/sources.js';
 import { STEP_TARGETS } from './engine/thresholds.js';
+import { initUsb } from './ui/usb.js';
 
 // ------------------------------------------------------------------ helpers
 
@@ -157,7 +158,7 @@ function onWorkerMessage(e) {
 
 // ------------------------------------------------------------------ file handling
 
-async function handleFile(file) {
+async function handleFile(file, downloaded = null) {
   if (!file) return;
   hideError();
   if (file.size === 0) return showError('That file is empty.');
@@ -170,7 +171,20 @@ async function handleFile(file) {
   $('#tempHint').textContent = 'Answer this before using the recommendations. Filter reductions stay locked until you confirm the motors were not hot.';
   const info = $('#fileInfo');
   info.hidden = false;
-  info.innerHTML = `<b>${esc(file.name)}</b><br>${(file.size / 1024 / 1024).toFixed(2)} MB`;
+  info.innerHTML = `<b>${esc(file.name)}</b><br>${(file.size / 1024 / 1024).toFixed(2)} MB${downloaded ? ' , downloaded over USB<br><button class="link-btn" id="saveBbl" type="button">Save a copy (.BBL)</button>' : ''}`;
+  if (downloaded) {
+    $('#saveBbl').addEventListener('click', () => {
+      const blob = new Blob([downloaded], { type: 'application/octet-stream' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = file.name;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    });
+  }
   $('#dropzone').classList.add('compact');
   $('.dz-title').textContent = 'Load a different log';
   setProgress('Reading file', 0);
@@ -1016,6 +1030,7 @@ function initInputs() {
 }
 
 initInputs();
+const usb = initUsb({ onLog: (file, bytes) => handleFile(file, bytes), toast });
 
 // Exposed for the test page and debugging.
-window.__availTune = { state, handleFile };
+window.__availTune = { state, handleFile, connectPort: (port) => usb.connectPort(port) };

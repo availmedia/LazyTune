@@ -22,6 +22,7 @@ Any static host works for deployment (GitHub Pages, Netlify, Cloudflare Pages). 
 
 | Area | How |
 |---|---|
+| USB download | Chrome / Edge only (Web Serial). Connects over MSP v2, shows the quad and flash usage, and downloads the blackbox flash in 4 KB blocks with CRC checks, address checks and retries. Strictly read only: a whitelist allows only identify, flash-summary and flash-read commands, so it cannot change settings, erase or reboot. Code in `js/serial/`. |
 | Decoding | Own decoder written from Betaflight's firmware format (`blackbox.c`, `blackbox_encoding.c`). Handles every field encoding and predictor, P-interval skipping, multi-log flash dumps, corrupt-byte resync, truncated files, logging-resume events and the 71-minute uint32 clock wrap. Betaflight 4.3 to 2026.6 header names, including the 2025.12 D / D_max flip. |
 | Step response | Plasmatree PID-Analyzer method: 1.5 s Hann windows every 0.2 s, Wiener deconvolution with the 25 Hz input band, weighted mode average. Crash, saturation and no-stick windows are dropped. Split by input size (500 deg/s) and by throttle above / below the TPA breakpoint. |
 | Noise | Welch spectra of raw gyro, filtered gyro and D-term. Throttle spectrogram with eRPM motor lines. Peaks are tracked across throttle to tell frame resonance from motor noise. |
@@ -66,5 +67,5 @@ The overshoot, rise time and noise thresholds in `js/engine/thresholds.js` are p
 
 ## Roadmap
 
-- Phase 2: Web Serial connection (Chrome / Edge): full `diff all` backup, apply, read back and verify, one-click restore.
+- Phase 2: read-only USB log download is done. Still to come: full `diff all` backup, apply, read back and verify, one-click restore.
 - Phase 3: calibrate the per-size baselines against real logs, and multi-round tuning history.
