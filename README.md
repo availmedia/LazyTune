@@ -1,0 +1,69 @@
+# Avail Tune
+
+A free web app that tunes Betaflight quads (PIDs and filters) from blackbox logs. Drop in a `.BBL` / `.BFL` file, pick your flying style, and get the noise spectrum, step response and a short list of small, safety-checked changes as CLI text to paste into Betaflight.
+
+Phase 1 (this version) is the log analyzer. Nothing is ever written to the quad, and the log never leaves the browser.
+
+## Running it
+
+It is a static site with no build step and no dependencies. ES modules and a Web Worker need to be served over HTTP (opening `index.html` from disk will not work).
+
+Local (Windows, no Node or Python needed):
+
+```bash
+powershell -ExecutionPolicy Bypass -File serve.ps1
+```
+
+Then open http://localhost:8642/. The test suite is at http://localhost:8642/tests/.
+
+Any static host works for deployment (GitHub Pages, Netlify, Cloudflare Pages). Upload the folder as is.
+
+## What it does
+
+| Area | How |
+|---|---|
+| Decoding | Own decoder written from Betaflight's firmware format (`blackbox.c`, `blackbox_encoding.c`). Handles every field encoding and predictor, P-interval skipping, multi-log flash dumps, corrupt-byte resync, truncated files, logging-resume events and the 71-minute uint32 clock wrap. Betaflight 4.3 to 2026.6 header names, including the 2025.12 D / D_max flip. |
+| Step response | Plasmatree PID-Analyzer method: 1.5 s Hann windows every 0.2 s, Wiener deconvolution with the 25 Hz input band, weighted mode average. Crash, saturation and no-stick windows are dropped. Split by input size (500 deg/s) and by throttle above / below the TPA breakpoint. |
+| Noise | Welch spectra of raw gyro, filtered gyro and D-term. Throttle spectrogram with eRPM motor lines. Peaks are tracked across throttle to tell frame resonance from motor noise. |
+| Frequency response | Setpoint to gyro closed-loop response with coherence (best on 2026.6 CHIRP logs): bandwidth, resonant peak, latency. |
+| Recommendations | Rule engine in `js/engine/rules.js`, every rule cites its source. Style (Racing / Freestyle / Cinematic) changes targets and secondary settings. |
+| Safety | `js/engine/validator.js`, identical for every style. See below. |
+
+## Safety rules (enforced in code)
+
+1. CLI text always starts with the `diff all` backup instruction; an undo CLI is generated for every round.
+2. P and D never move more than 10% in one round, judged on the combined effect of everything ticked.
+3. Every value is checked against firmware limits and, for 5 inch quads, the official typical ranges (sanity bounds, not targets).
+4. Filtering is never reduced when motor heat or noise indicators are high, or before the pilot confirms the motors were cool.
+5. The app asks for a motor temperature check for every new log and after every round.
+6. Rates, modes, failsafe and receiver settings are on a hard deny list.
+7. Firmware older than 4.3 or non-Betaflight logs get no changes.
+8. Sliders on means slider changes only (and `simplified_tuning apply`). Never mixed with raw numbers.
+
+## Project layout
+
+```
+index.html, css/app.css      UI (dark mode)
+js/main.js                   UI controller
+js/worker.js                 decoding + analysis off the main thread
+js/blackbox/                 decoder and unit conversion
+js/dsp/                      FFT, spectra, step response, frequency response
+js/analysis/analyze.js       runs every analysis on a log
+js/engine/                   styles, thresholds, rules, validator, CLI, sources
+js/ui/charts.js              canvas line charts and heatmaps
+tests/                       in-browser test suite (open /tests/)
+fpv-tuning-rulebook.md       research foundation every rule traces back to
+```
+
+## Calibration
+
+The overshoot, rise time and noise thresholds in `js/engine/thresholds.js` are provisional (rulebook section 10). They will be calibrated against real flight logs. Changing them is a one-file edit.
+
+## Tests
+
+`tests/` runs in the browser: decoder round trips through an encoder ported line by line from Betaflight's C encoder, corruption and truncation recovery, DSP against analytic results, the step response against simulated quads with known damping, every rule and safety check, the real Web Worker, and a UI smoke test that drives the page.
+
+## Roadmap
+
+- Phase 2: Web Serial connection (Chrome / Edge): full `diff all` backup, apply, read back and verify, one-click restore.
+- Phase 3: per-size baselines (whoops, 3 inch, 7 inch long range, cinewhoops, X-class) and multi-round tuning history.

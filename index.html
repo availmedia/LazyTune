@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Avail Tune</title>
+  <meta name="description" content="Free Betaflight PID and filter tuner. Upload a blackbox log, get step response, noise analysis and safe, capped CLI recommendations for your flying style.">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#0b0e13">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230b0e13'/%3E%3Cpath d='M5 21c3 0 4-10 7-10s3 8 6 8 3-6 5-6 2 3 4 3' fill='none' stroke='%2322d3ee' stroke-width='2.6' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="./" aria-label="Avail Tune home">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="var(--surface-2)"/><path d="M5 21c3 0 4-10 7-10s3 8 6 8 3-6 5-6 2 3 4 3" fill="none" stroke="var(--accent)" stroke-width="2.6" stroke-linecap="round"/></svg>
+      <span class="brand-name">Avail Tune</span>
+      <span class="brand-tag">Blackbox tuner for Betaflight</span>
+    </a>
+    <nav class="topnav">
+      <button class="link-btn" type="button" data-open="how">How it works</button>
+      <button class="link-btn" type="button" data-open="logging">How to log</button>
+    </nav>
+  </header>
+
+  <main class="layout">
+    <aside class="sidebar" aria-label="Setup">
+      <section class="panel">
+        <h2><span class="step-num">1</span>Blackbox log</h2>
+        <label class="dropzone" id="dropzone">
+          <input type="file" id="fileInput" accept=".bbl,.bfl,.txt,.BBL,.BFL,.TXT">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0-4 4m4-4 4 4M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span class="dz-title">Drop a .BBL or .BFL file</span>
+          <span class="dz-sub">or click to browse. Nothing leaves your computer.</span>
+        </label>
+        <div id="fileInfo" class="file-info" hidden></div>
+        <div id="logPickerWrap" class="field" hidden>
+          <label for="logPicker">Log in this file</label>
+          <select id="logPicker"></select>
+        </div>
+      </section>
+
+      <section class="panel">
+        <h2><span class="step-num">2</span>Flight style</h2>
+        <div class="segmented" role="radiogroup" aria-label="Flight style" id="styleGroup">
+          <label><input type="radio" name="style" value="racing"><span>Racing</span></label>
+          <label><input type="radio" name="style" value="freestyle" checked><span>Freestyle</span></label>
+          <label><input type="radio" name="style" value="cinematic"><span>Cinematic</span></label>
+        </div>
+        <p class="hint" id="styleBlurb"></p>
+      </section>
+
+      <section class="panel">
+        <h2><span class="step-num">3</span>Your quad</h2>
+        <div class="field">
+          <label for="sizeSelect">Size</label>
+          <select id="sizeSelect">
+            <option value="5">5 inch</option>
+            <option value="other">Other size (limited checks)</option>
+          </select>
+        </div>
+        <fieldset class="field">
+          <legend>Motors right after the last flight</legend>
+          <div class="segmented segmented--3" role="radiogroup" id="tempGroup">
+            <label><input type="radio" name="temp" value="cool"><span>Cool / warm</span></label>
+            <label><input type="radio" name="temp" value="warm"><span>Hot but holdable</span></label>
+            <label><input type="radio" name="temp" value="hot"><span>Too hot to hold</span></label>
+          </div>
+          <p class="hint" id="tempHint">Answer this before using the recommendations. Filter reductions stay locked until you confirm the motors were not hot.</p>
+        </fieldset>
+        <div class="field">
+          <label for="linkSelect">Radio link rate</label>
+          <select id="linkSelect">
+            <option value="auto">Auto (from log)</option>
+            <option value="150">150 Hz (Crossfire)</option>
+            <option value="250">250 Hz</option>
+            <option value="333">333 Hz</option>
+            <option value="500">500 Hz</option>
+            <option value="1000">1000 Hz</option>
+          </select>
+          <p class="hint" id="linkHint"></p>
+        </div>
+      </section>
+
+      <section class="panel panel--quiet">
+        <h2>Safety rules</h2>
+        <ul class="rules-list">
+          <li>Back up with <code>diff all</code> before every paste.</li>
+          <li>P and D never move more than 10% in a round.</li>
+          <li>Filtering never drops when motors run hot or noise is high.</li>
+          <li>Rates, modes, failsafe and receiver settings are never touched.</li>
+          <li>Sliders on means slider changes only.</li>
+          <li>Feel the motors after every flight.</li>
+        </ul>
+      </section>
+    </aside>
+
+    <section class="content" aria-live="polite">
+      <div id="emptyState" class="empty">
+        <div class="empty-card">
+          <h1>Tune your quad from a blackbox log. Free.</h1>
+          <p>Drop a Betaflight log on the left. You get the noise spectrum, step response per axis and a short list of small, safety-checked changes as CLI text you paste into Betaflight yourself. Nothing is written to the quad, and the log never leaves your browser.</p>
+          <div class="empty-steps">
+            <div><b>1</b><span>Fly a pack with snappy rolls, flips and some throttle punches.</span></div>
+            <div><b>2</b><span>Drop the log here and pick your style.</span></div>
+            <div><b>3</b><span>Back up, paste the CLI, fly again, feel the motors.</span></div>
+          </div>
+          <p class="fine">Works with Betaflight 4.3 and newer, including 2025.12 and 2026.6 CHIRP logs.</p>
+        </div>
+      </div>
+
+      <div id="loading" class="loading" hidden>
+        <div class="loading-label" id="loadingLabel">Reading log</div>
+        <div class="progress"><div class="progress-bar" id="progressBar"></div></div>
+      </div>
+
+      <div id="errorBox" class="callout callout--error" hidden></div>
+
+      <div id="results" hidden>
+        <div class="summary" id="summary"></div>
+        <div id="warnings" class="warnings"></div>
+        <div class="tabs" role="tablist" id="tabs">
+          <button role="tab" data-tab="tune" aria-selected="true">Tune</button>
+          <button role="tab" data-tab="step" aria-selected="false">Step response</button>
+          <button role="tab" data-tab="noise" aria-selected="false">Noise</button>
+          <button role="tab" data-tab="spectrogram" aria-selected="false">Throttle map</button>
+          <button role="tab" data-tab="fr" aria-selected="false">Frequency response</button>
+          <button role="tab" data-tab="log" aria-selected="false">Log details</button>
+        </div>
+        <div class="tab-panel" id="tab-tune" role="tabpanel"></div>
+        <div class="tab-panel" id="tab-step" role="tabpanel" hidden></div>
+        <div class="tab-panel" id="tab-noise" role="tabpanel" hidden></div>
+        <div class="tab-panel" id="tab-spectrogram" role="tabpanel" hidden></div>
+        <div class="tab-panel" id="tab-fr" role="tabpanel" hidden></div>
+        <div class="tab-panel" id="tab-log" role="tabpanel" hidden></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <span>Avail Tune by Avail Media LLC. Free, runs entirely in your browser.</span>
+    <span>Recommendations are a starting point, not a guarantee. You are the pilot in command: check your quad before every flight.</span>
+  </footer>
+
+  <dialog id="dlg-how" class="dialog">
+    <form method="dialog"><button class="dialog-close" aria-label="Close">&times;</button></form>
+    <h2>How it works</h2>
+    <p><b>Decoding.</b> The log is decoded in your browser by a decoder written from Betaflight's own blackbox format (firmware <code>blackbox.c</code> and <code>blackbox_encoding.c</code>).</p>
+    <p><b>Step response.</b> Same method as Plasmatree PID-Analyzer: setpoint and gyro are cut into 1.5 s windows (0.2 s apart), deconvolved with a Wiener filter, and the most common response is picked from all windows. Windows with crashes, saturated gyro or no stick input are dropped. It is split by stick input size and by throttle (above and below your TPA breakpoint).</p>
+    <p><b>Noise.</b> Welch spectra of unfiltered gyro, filtered gyro and D-term. Peaks are tracked across throttle to tell frame resonance (stays put) from motor noise (moves with throttle, matched against eRPM when available).</p>
+    <p><b>Recommendations.</b> A rule engine built from the official Betaflight tuning notes, the Freestyle Tuning Principles guide and the I Term Relax guide. Order of operations: mechanical, RPM filtering, filters, P and D, I-term, feedforward, then throttle fixes. Your style changes the targets. The safety validator is the same for every style.</p>
+    <p><b>Thresholds.</b> The exact overshoot and noise limits are provisional and will be calibrated against real flight logs over time.</p>
+    <p class="fine">Betaflight 2026.6 Autotune output is never copied blindly. CHIRP logs are analysed with the same rules and caps.</p>
+  </dialog>
+
+  <dialog id="dlg-logging" class="dialog">
+    <form method="dialog"><button class="dialog-close" aria-label="Close">&times;</button></form>
+    <h2>How to record a good log</h2>
+    <ol>
+      <li>Blackbox tab: logging rate <b>2 kHz</b> for filter tuning (1 kHz is fine for PIDs only).</li>
+      <li>Leave the gyroUnfilt field on (Betaflight 4.3+ logs it by default), or set debug mode to <code>GYRO_SCALED</code>.</li>
+      <li>Turn on bidirectional DShot so the log has motor RPM.</li>
+      <li>Fly 1 to 3 minutes: snappy rolls and flips on roll and pitch, some quick direction changes, a few throttle punches and a bit of cruising.</li>
+      <li>Land, feel the motors, then copy the .BBL off the flight controller or SD card.</li>
+    </ol>
+    <p>For Betaflight 2026.6 CHIRP logs: set blackbox debug mode to <code>CHIRP</code> and fly the chirp switch one axis at a time.</p>
+  </dialog>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

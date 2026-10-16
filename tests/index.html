@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Avail Tune Tests</title>
+  <style>
+    :root { color-scheme: dark; }
+    body { background: #0b0e13; color: #e6e9ef; font: 13px/1.5 ui-monospace, Consolas, monospace; margin: 0; padding: 20px 24px; }
+    h1 { font: 600 18px ui-sans-serif, system-ui, sans-serif; margin: 0 0 6px; }
+    h2 { font: 600 14px ui-sans-serif, system-ui, sans-serif; margin: 18px 0 6px; color: #b8c0cf; }
+    #summary { font-size: 15px; margin-bottom: 8px; }
+    .pass { color: #3ddc97; }
+    .fail { color: #f87171; white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <h1>Avail Tune test suite</h1>
+  <div id="summary">Running...</div>
+  <div id="out"></div>
+  <script type="module">
+    import { run } from './runner.js';
+    import './decoder.test.js';
+    import './dsp.test.js';
+    import './engine.test.js';
+    import './integration.test.js';
+    import './ui.test.js';
+    run();
+  </script>
+</body>
+</html>

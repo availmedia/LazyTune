@@ -1,0 +1,112 @@
+import { describe, it, expect } from './runner.js';
+import { writeLog } from './bbl-writer.js';
+import { simulateFlight } from './sim.js';
+
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function until(fn, timeoutMs = 30000) {
+  const t0 = performance.now();
+  while (performance.now() - t0 < timeoutMs) {
+    const v = fn();
+    if (v) return v;
+    await wait(100);
+  }
+  throw new Error('timed out waiting for the page');
+}
+
+async function openApp() {
+  const frame = document.createElement('iframe');
+  frame.style.cssText = 'width:1300px;height:900px;position:absolute;left:-10000px;top:0';
+  frame.src = '../index.html';
+  document.body.appendChild(frame);
+  await new Promise((r) => (frame.onload = r));
+  const win = frame.contentWindow;
+  const errors = [];
+  win.addEventListener('error', (e) => errors.push(e.message));
+  win.addEventListener('unhandledrejection', (e) => errors.push(String(e.reason)));
+  await until(() => win.__availTune);
+  return { frame, win, doc: frame.contentDocument, errors };
+}
+
+describe('UI smoke test', () => {
+  it('loads a log, answers motor temp, builds CLI and renders every tab without errors', async () => {
+    const { frame, win, doc, errors } = await openApp();
+    const sim = simulateFlight({ seed: 3, seconds: 25, frameAmp: 2, motorAmp: 3, axes: [{ wnHz: 11, zeta: 0.4, delayMs: 3 }, { wnHz: 11, zeta: 0.45, delayMs: 3 }, { wnHz: 8, zeta: 0.8, delayMs: 4 }] });
+    const bytes = writeLog(sim.frames, { headers: sim.headers, iInterval: 64 });
+    await win.__availTune.handleFile(new win.File([bytes], 'LOG00007.BBL'));
+    await until(() => !doc.getElementById('results').hidden);
+
+    // Motor temp unanswered: callout shown
+    expect.ok(doc.querySelector('.temp-ask'), 'temperature question shown');
+    doc.querySelector('[data-temp="cool"]').click();
+    await wait(50);
+    expect.ok(!doc.querySelector('.temp-ask'), 'question gone after answering');
+
+    const cli = doc.getElementById('cliText').value;
+    expect.ok(/diff all/.test(cli) && /\nsave\n/.test(cli), 'CLI has backup note and save');
+    expect.ok(/set simplified_d_gain = 105/.test(cli), 'D slider in CLI');
+
+    // Untick the D recommendation and the CLI updates
+    const dCard = [...doc.querySelectorAll('.rec')].find((r) => /More D/.test(r.textContent));
+    const cb = dCard.querySelector('.rec-check');
+    cb.click();
+    await wait(30);
+    expect.ok(!/simplified_d_gain/.test(doc.getElementById('cliText').value), 'D removed from CLI');
+    cb.click();
+    await wait(30);
+
+    // Switch style: racing has a 12% overshoot target, still above, so D stays
+    const racing = doc.querySelector('input[name="style"][value="racing"]');
+    racing.checked = true;
+    racing.dispatchEvent(new win.Event('change'));
+    await wait(50);
+    expect.ok(/iterm_relax_cutoff = 20/.test(doc.getElementById('cliText').value), 'racing iterm relax in CLI');
+
+    // Hot motors: no D increase anywhere in the CLI
+    const hot = doc.querySelector('input[name="temp"][value="hot"]');
+    hot.checked = true;
+    hot.dispatchEvent(new win.Event('change'));
+    await wait(50);
+    expect.ok(!/simplified_d_gain = 1[01]/.test(doc.getElementById('cliText').value), 'no D increase with hot motors');
+
+    for (const tab of ['step', 'noise', 'spectrogram', 'fr', 'log', 'tune']) {
+      doc.querySelector(`[data-tab="${tab}"]`).click();
+      await wait(80);
+      expect.ok(!doc.getElementById(`tab-${tab}`).hidden, `${tab} visible`);
+    }
+    expect.ok(doc.querySelectorAll('#tab-step canvas').length >= 3, 'step charts drawn');
+    expect.ok(doc.querySelectorAll('#tab-noise canvas').length >= 4, 'noise charts drawn');
+    expect.ok(doc.querySelectorAll('#tab-spectrogram canvas').length === 1, 'heatmap drawn');
+
+    // Header search filters rows
+    const search = doc.getElementById('hdrSearch');
+    search.value = 'dyn_notch';
+    search.dispatchEvent(new win.Event('input'));
+    const visible = [...doc.querySelectorAll('#hdrTable tr')].filter((tr) => !tr.hidden).length;
+    expect.ok(visible >= 4 && visible < 10, `filtered header rows ${visible}`);
+
+    expect.equal(errors.length, 0, `page errors: ${errors.join(' | ')}`);
+    frame.remove();
+  });
+
+  it('shows a friendly error for a file that is not a log', async () => {
+    const { frame, win, doc, errors } = await openApp();
+    await win.__availTune.handleFile(new win.File([new TextEncoder().encode('nope')], 'notes.txt'));
+    await until(() => !doc.getElementById('errorBox').hidden);
+    expect.ok(/No Betaflight blackbox log/.test(doc.getElementById('errorBox').textContent));
+    expect.ok(!doc.getElementById('emptyState').hidden, 'landing page still visible');
+    expect.equal(errors.length, 0);
+    frame.remove();
+  });
+
+  it('escapes text that comes from the log header', async () => {
+    const { frame, win, doc } = await openApp();
+    const sim = simulateFlight({ seed: 8, seconds: 8 });
+    const bytes = writeLog(sim.frames, { headers: { ...sim.headers, 'Craft name': '<img src=x onerror=alert(1)>' }, iInterval: 64 });
+    await win.__availTune.handleFile(new win.File([bytes], 'x.BBL'));
+    await until(() => !doc.getElementById('results').hidden);
+    expect.equal(doc.querySelectorAll('#summary img').length, 0, 'no injected element');
+    expect.ok(/<img/.test(doc.getElementById('summary').textContent), 'shown as text');
+    frame.remove();
+  });
+});

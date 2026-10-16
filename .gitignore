@@ -1,0 +1,12 @@
+# Flight logs can be large and personal, keep them out of the repo
+*.BBL
+*.bbl
+*.BFL
+*.bfl
+logs/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
