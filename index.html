@@ -54,10 +54,8 @@
         <h2><span class="step-num">3</span>Your quad</h2>
         <div class="field">
           <label for="sizeSelect">Size</label>
-          <select id="sizeSelect">
-            <option value="5">5 inch</option>
-            <option value="other">Other size (limited checks)</option>
-          </select>
+          <select id="sizeSelect"></select>
+          <p class="hint" id="sizeHint"></p>
         </div>
         <fieldset class="field">
           <legend>Motors right after the last flight</legend>
@@ -149,6 +147,7 @@
     <p><b>Step response.</b> Same method as Plasmatree PID-Analyzer: setpoint and gyro are cut into 1.5 s windows (0.2 s apart), deconvolved with a Wiener filter, and the most common response is picked from all windows. Windows with crashes, saturated gyro or no stick input are dropped. It is split by stick input size and by throttle (above and below your TPA breakpoint).</p>
     <p><b>Noise.</b> Welch spectra of unfiltered gyro, filtered gyro and D-term. Peaks are tracked across throttle to tell frame resonance (stays put) from motor noise (moves with throttle, matched against eRPM when available).</p>
     <p><b>Recommendations.</b> A rule engine built from the official Betaflight tuning notes, the Freestyle Tuning Principles guide and the I Term Relax guide. Order of operations: mechanical, RPM filtering, filters, P and D, I-term, feedforward, then throttle fixes. Your style changes the targets. The safety validator is the same for every style.</p>
+    <p><b>Sizes.</b> Whoops, cinewhoops, micros, 5", 6", 7", 8 to 10" and X-class each have their own P and D sanity ranges, D-to-P ceiling and secondary settings, taken from reviewed presets in Betaflight's official presets repository (UAV Tech, SupaflyFPV, Chris Rosser and others). Where those presets disagree, the app gives advice instead of a number.</p>
     <p><b>Thresholds.</b> The exact overshoot and noise limits are provisional and will be calibrated against real flight logs over time.</p>
     <p class="fine">Betaflight 2026.6 Autotune output is never copied blindly. CHIRP logs are analysed with the same rules and caps.</p>
   </dialog>

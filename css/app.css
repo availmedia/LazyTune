@@ -193,8 +193,10 @@ select:hover { border-color: var(--border-strong); }
 .callout--ok { background: var(--ok-soft); border-color: rgba(61, 220, 151, 0.3); color: #c6f6df; }
 .warnings { display: grid; gap: 8px; margin-bottom: 16px; }
 .warnings:empty { display: none; }
-.temp-ask { display: flex; align-items: center; justify-content: space-between; gap: 10px 16px; flex-wrap: wrap; margin-bottom: 14px; }
-.temp-ask .btn { background: rgba(0, 0, 0, 0.2); }
+.ask-row { display: flex; align-items: center; justify-content: space-between; gap: 10px 16px; flex-wrap: wrap; margin-bottom: 14px; }
+.ask-row > div:first-child { flex: 1 1 260px; }
+.ask-row .btn { background: rgba(0, 0, 0, 0.2); }
+.ask-row select { min-width: 220px; flex: 1 1 220px; max-width: 320px; }
 
 /* ------------------------------------------------------------ summary */
 .summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin-bottom: 14px; }

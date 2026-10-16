@@ -2,7 +2,7 @@ import { LineChart, Heatmap } from './ui/charts.js';
 import { buildRecommendations, classifyStep } from './engine/rules.js';
 import { validate } from './engine/validator.js';
 import { buildCli, buildUndoCli } from './engine/cli.js';
-import { STYLES, SIZES } from './engine/styles.js';
+import { STYLES, SIZES, SIZE_ORDER, SIZE_ALIASES, getSize } from './engine/styles.js';
 import { SOURCES } from './engine/sources.js';
 import { STEP_TARGETS } from './engine/thresholds.js';
 
@@ -105,6 +105,7 @@ const state = {
   enabled: new Set(),
   validation: null,
   activeTab: 'tune',
+  sizeConfirmed: false,
   charts: [],
   rendered: new Set(),
   inputs: {
@@ -236,6 +237,7 @@ function showResults() {
   destroyCharts();
   for (const id of ['tune', 'step', 'noise', 'spectrogram', 'fr', 'log']) $(`#tab-${id}`).innerHTML = '';
   updateLinkHint();
+  applyCraftSize();
   renderSummary();
   renderWarnings();
   runEngine();
@@ -367,7 +369,8 @@ function renderTune() {
   panel.innerHTML = `
     <div class="tune-layout">
       <div>
-        ${tempMissing ? `<div class="callout callout--warn temp-ask"><div><b>How hot were the motors right after this flight?</b> Until you answer, anything that reduces filtering stays locked.</div><div class="btn-row"><button class="btn btn--sm" data-temp="cool" type="button">Cool / warm</button><button class="btn btn--sm" data-temp="warm" type="button">Hot but holdable</button><button class="btn btn--sm" data-temp="hot" type="button">Too hot to hold</button></div></div>` : ''}
+        ${!state.sizeConfirmed ? `<div class="callout callout--info ask-row size-ask"><div><b>What size is ${esc(state.summary.config.craftName || 'this quad')}?</b> The safety ranges depend on it. Your pick is saved for this craft name.</div><select id="sizeInline" class="select-inline" aria-label="Quad size">${sizeOptionsHtml()}</select><button class="btn btn--sm" id="sizeConfirm" type="button">Use this size</button></div>` : ''}
+        ${tempMissing ? `<div class="callout callout--warn ask-row temp-ask"><div><b>How hot were the motors right after this flight?</b> Until you answer, anything that reduces filtering stays locked.</div><div class="btn-row"><button class="btn btn--sm" data-temp="cool" type="button">Cool / warm</button><button class="btn btn--sm" data-temp="warm" type="button">Hot but holdable</button><button class="btn btn--sm" data-temp="hot" type="button">Too hot to hold</button></div></div>` : ''}
         <div class="section-title">This round <small>${changes.length ? 'Tick what you want in the CLI. Each item passed the same safety validator.' : 'No changes needed from this log.'}</small></div>
         <div class="rec-list" id="recList">
           ${groups.map((g) => `<div class="group-label">${CATEGORY_LABEL[g.cat] ?? g.cat}</div>${g.items.map(recCard).join('')}`).join('') || `<div class="callout callout--ok">Nothing to change for ${esc(STYLES[state.inputs.style].label.toLowerCase())} based on this log. Nice. Keep an eye on motor temps and fly another pack to confirm.</div>`}
@@ -405,6 +408,15 @@ function renderTune() {
       </div>
     </div>`;
 
+  const inline = $('#sizeInline');
+  if (inline) {
+    inline.value = state.inputs.size;
+    $('#sizeConfirm').addEventListener('click', () => {
+      setSize(inline.value, true);
+      runEngine();
+      resetTab('step');
+    });
+  }
   panel.querySelectorAll('[data-temp]').forEach((b) => {
     b.addEventListener('click', () => {
       const radio = document.querySelector(`input[name="temp"][value="${b.dataset.temp}"]`);
@@ -527,7 +539,7 @@ function renderPidPreview(predicted) {
 function renderStep() {
   const panel = $('#tab-step');
   const step = state.analysis.step;
-  const targets = STEP_TARGETS[state.inputs.style];
+  const targets = state.ctx?.targets ?? STEP_TARGETS[state.inputs.style];
   panel.innerHTML = `
     <p class="legend-note">How the quad follows your sticks. A perfect response climbs to 1.0 and stays there. Overshoot above 1.0 with wiggles means not enough damping. A slow climb with no overshoot means P can go up. Method: Plasmatree PID-Analyzer style Wiener deconvolution, ${step.axes[0].windows} windows per axis.</p>
     <div class="grid-3" id="stepCharts"></div>
@@ -832,6 +844,71 @@ function renderLogTab() {
   }));
 }
 
+// ------------------------------------------------------------------ size per craft
+
+/** craft name -> size id, so each quad keeps its own size class. */
+function sizeMemory() {
+  const m = store.get('sizeByCraft', {});
+  return m && typeof m === 'object' ? m : {};
+}
+
+function craftKey() {
+  const name = state.summary?.config.craftName?.trim();
+  return name ? name.toLowerCase() : null;
+}
+
+function setSize(id, fromUser) {
+  if (!SIZES[id]) id = SIZE_ALIASES[id] ?? '5';
+  state.inputs.size = id;
+  $('#sizeSelect').value = id;
+  const inline = $('#sizeInline');
+  if (inline) inline.value = id;
+  store.set('size', id);
+  if (fromUser) {
+    state.sizeConfirmed = true;
+    const key = craftKey();
+    if (key) {
+      const m = sizeMemory();
+      m[key] = id;
+      store.set('sizeByCraft', m);
+    }
+  }
+  updateSizeHint();
+}
+
+function updateSizeHint() {
+  const s = getSize(state.inputs.size);
+  const key = craftKey();
+  const remembered = key && sizeMemory()[key] === state.inputs.size;
+  const checks = s.pid
+    ? 'P and D are sanity-checked against reviewed Betaflight presets for this size.'
+    : 'No sourced P and D range for this size yet, so only the 10% per round cap and firmware limits apply.';
+  $('#sizeHint').textContent = `${checks}${remembered ? ` Saved for ${state.summary.config.craftName}.` : ''}`;
+}
+
+/** After a log loads: use the size saved for this craft, or ask. */
+function applyCraftSize() {
+  const key = craftKey();
+  const saved = key ? sizeMemory()[key] : null;
+  if (saved && SIZES[saved]) {
+    setSize(saved, false);
+    state.sizeConfirmed = true;
+  } else {
+    state.sizeConfirmed = false;
+    updateSizeHint();
+  }
+}
+
+function sizeOptionsHtml() {
+  const groups = new Map();
+  for (const id of SIZE_ORDER) {
+    const s = SIZES[id];
+    if (!groups.has(s.group)) groups.set(s.group, []);
+    groups.get(s.group).push([id, s]);
+  }
+  return [...groups].map(([g, items]) => `<optgroup label="${esc(g)}">${items.map(([id, s]) => `<option value="${id}">${esc(s.label)}</option>`).join('')}</optgroup>`).join('');
+}
+
 // ------------------------------------------------------------------ inputs
 
 function initInputs() {
@@ -851,13 +928,18 @@ function initInputs() {
   }
   $('#styleBlurb').textContent = STYLES[state.inputs.style].blurb;
 
-  // Size
+  // Size: grouped dropdown built from the size classes.
   const sizeSel = $('#sizeSelect');
-  sizeSel.value = SIZES[state.inputs.size] ? state.inputs.size : '5';
+  sizeSel.innerHTML = sizeOptionsHtml();
+  state.inputs.size = SIZES[state.inputs.size] ? state.inputs.size : SIZE_ALIASES[state.inputs.size] ?? '5';
+  sizeSel.value = state.inputs.size;
+  updateSizeHint();
   sizeSel.addEventListener('change', () => {
-    state.inputs.size = sizeSel.value;
-    store.set('size', sizeSel.value);
-    if (state.analysis) runEngine();
+    setSize(sizeSel.value, true);
+    if (state.analysis) {
+      runEngine();
+      resetTab('step'); // slow-rise verdicts scale with size
+    }
   });
 
   // Motor temp

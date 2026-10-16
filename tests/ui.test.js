@@ -14,7 +14,10 @@ async function until(fn, timeoutMs = 30000) {
   throw new Error('timed out waiting for the page');
 }
 
-async function openApp() {
+async function openApp({ keepStorage = false } = {}) {
+  if (!keepStorage) {
+    for (const k of Object.keys(localStorage)) if (k.startsWith('availtune.')) localStorage.removeItem(k);
+  }
   const frame = document.createElement('iframe');
   frame.style.cssText = 'width:1300px;height:900px;position:absolute;left:-10000px;top:0';
   frame.src = '../index.html';
@@ -86,6 +89,31 @@ describe('UI smoke test', () => {
     expect.ok(visible >= 4 && visible < 10, `filtered header rows ${visible}`);
 
     expect.equal(errors.length, 0, `page errors: ${errors.join(' | ')}`);
+    frame.remove();
+  });
+
+  it('asks for the size once per craft and remembers it', async () => {
+    const sim = simulateFlight({ seed: 5, seconds: 10 });
+    const bytes = writeLog(sim.frames, { headers: { ...sim.headers, 'Craft name': 'Meteor65' }, iInterval: 64 });
+    let { frame, win, doc } = await openApp();
+    await win.__availTune.handleFile(new win.File([bytes], 'a.BBL'));
+    await until(() => !doc.getElementById('results').hidden);
+    expect.ok(doc.querySelector('.size-ask'), 'size question shown for a new craft');
+    expect.ok(doc.querySelectorAll('#sizeSelect optgroup').length >= 3, 'grouped size list');
+    doc.getElementById('sizeInline').value = 'whoop65';
+    doc.getElementById('sizeConfirm').click();
+    await wait(50);
+    expect.ok(!doc.querySelector('.size-ask'), 'question gone');
+    expect.equal(doc.getElementById('sizeSelect').value, 'whoop65');
+    expect.ok(/Saved for Meteor65/.test(doc.getElementById('sizeHint').textContent));
+    frame.remove();
+
+    // Same craft again in a fresh page: no question, size restored.
+    ({ frame, win, doc } = await openApp({ keepStorage: true }));
+    await win.__availTune.handleFile(new win.File([bytes], 'b.BBL'));
+    await until(() => !doc.getElementById('results').hidden);
+    expect.ok(!doc.querySelector('.size-ask'), 'no question for a known craft');
+    expect.equal(doc.getElementById('sizeSelect').value, 'whoop65');
     frame.remove();
   });
 

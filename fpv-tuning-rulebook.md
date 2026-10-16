@@ -183,8 +183,47 @@ The user picks a flight style. The style changes the **targets and secondary set
 ## 10. Open questions to settle with real flight data
 - Exact overshoot / rise-time thresholds per style.
 - How much to trust chirp-derived bandwidth vs flight-log step response.
-- Per-size baselines for 3", 7", cinewhoops.
+- Per-size baselines: first pass done in section 11 from official presets. Still to calibrate against real logs, especially rise-time expectations per size.
 - Noise floor thresholds (dB) that mean "safe to reduce filtering."
+
+---
+
+## 11. Per-size baselines (added 2026-10-16)
+
+Source: the official Betaflight presets repository (`betaflight/firmware-presets`, 4.5 folder). Presets there go through review before release; the ones marked OFFICIAL are from Betaflight contributors already treated as primary in this rulebook (UAV Tech / Mark Spatz, SupaflyFPV). Chris Rosser (AOS) and Karate presets are reviewed community/experimental presets, used as cross-checks.
+
+PID numbers below are the resulting roll / pitch values, computed with the firmware slider maths (`simplified_tuning.c`) from the 4.5 defaults (roll P45 I80 D40, pitch P47 I84 D46). Presets with `simplified_dmax_gain = 0` make base D equal to D. As with the 5" table in section 4, these are sanity bounds for the validator, not targets.
+
+| Class | Presets used | P roll / pitch | D roll / pitch | Typical range used by the app (P, D) |
+|---|---|---|---|---|
+| 65 mm tiny whoop (1S) | Rosser AOS 65mm; UAV Tech Whoop (1S & 2S); Karate brushless whoop; Karate race whoop | 42 to 76 / 41 to 95 | 34 to 90 / 41 to 103 | P 40 to 95, D 30 to 105 |
+| 75 to 85 mm whoop (1S to 2S) | UAV Tech Whoop (1S & 2S); Karate brushless whoop | 42 to 72 / 41 to 75 | 50 to 90 / 51 to 103 | P 40 to 95, D 30 to 105 |
+| 2 to 2.5" cinewhoop | Rosser AOS Cine20, Cine25; UAV Tech Cinewhoop | 40 to 72 / 62 to 75 | 30 to 90 / 40 to 103 | P 40 to 75, D 30 to 105 |
+| 3 to 3.5" cinewhoop | Rosser AOS Cine35; UAV Tech Cinewhoop | 49 to 72 / 67 to 75 | 30 to 90 / 40 to 103 | P 45 to 75, D 30 to 105 |
+| 2 to 4" micro / toothpick | UAV Tech Micro (2" to 4"); SupaflyFPV 3/4 inch; mouseFPV Toothpick 3 | 47 to 68 / 47 to 71 | 46 to 65 / 56 to 67 | P 45 to 72, D 45 to 70 |
+| 5" | Freestyle Tuning Principles table (section 4) | | | P 60 to 70, D 40 to 50 (unchanged) |
+| 6" | SupaflyFPV 6 inch; UAV Tech 6"/7" | 54 to 60 / 60 to 75 | 50 to 78 / 73 to 99 | P 52 to 76, D 48 to 100 |
+| 7" long range | SupaflyFPV 7 inch; UAV Tech 6"/7"; Rosser AOS 7 | 53 to 61 / 53 to 80 | 47 to 78 / 55 to 99 | P 50 to 82, D 45 to 100 |
+| 8 to 10" | UAV Tech 8"/9", UAV Tech 10" | 36 to 77 / 38 to 88 | 54 to 95 / 63 to 131 | P 35 to 90, D 50 to 130 |
+| X-class (13"+) | none in the presets repo | | | no sourced range: per-round cap and firmware limits only |
+
+Other per-size findings from the same presets:
+- **D above P is normal on everything except 5" and micros.** UAV Tech whoop / cinewhoop presets run D about 1.25x P, 6"/7" about 1.35x, 8-9" about 1.25x, 10" about 1.5x. The "D usually not above P" guidance in section 4 is for 5" quads. App ceiling for D / base-D vs P: whoops and cinewhoops 1.3, micros 1.2, 5" per style (section 7), 6" and 7" 1.4, 8 to 10" and X-class 1.5.
+- **Dynamic idle (hundreds of RPM):** micros 30 to 35 (UAV Tech, SupaflyFPV, mouseFPV), 5" 35 to 40 (section 5), 6" 30 to 35, 7" 20 to 35 (AOS 20, SupaflyFPV 30, UAV Tech 35). Whoops and cinewhoops disagree too much to recommend a number: Rosser 65mm 100, Karate 120 to 200, UAV Tech 40; Rosser cinewhoops 50 to 80. The app gives advice only for those classes.
+- **I-term relax cutoff:** 6" 8 (SupaflyFPV), 7" 6 to 10 (SupaflyFPV 6, UAV Tech 10, matches section 7 "about 10 for 7 inch"), 8 to 10" 10 (UAV Tech), X-class 3 to 5 (section 7). Micros 10 (SupaflyFPV, mouseFPV), inside the 5" freestyle range. Whoops disagree (UAV Tech 5, Karate 30 to 45): advice only.
+- **Thrust linear:** whoops 20 to 25 (UAV Tech 20 at 48k ESC PWM, Rosser 25, Karate 20), cinewhoops 20 (UAV Tech, Rosser), micros 20 to 40, 6" 20, 7" 10 to 20. UAV Tech ties it to ESC PWM frequency (0 at 16/24k, 20 at 48k, 40 at 96k), so it stays optional.
+- **VBat sag compensation:** whoops, cinewhoops and toothpicks run 100 in every preset that sets it (UAV Tech, Rosser, Karate, mouseFPV). 5" stays at the section 8 range of 40 to 70.
+- **RPM filter min Hz:** SupaflyFPV 7" uses 50 to 60, matching section 3 ("large, low-RPM quads go proportionally lower").
+- **TPA:** preset values vary a lot by size (SupaflyFPV 6"/7" rate 80 at 1250, 3/4" rate 50 at 1250, Rosser 65mm rate 55 PD). The section 7 freestyle TPA numbers are only applied to 5".
+- **Brushed whoops:** `motor_pwm_protocol = BRUSHED` (value 4 in the 4.5 and current firmware enums) cannot run bidirectional DShot or RPM filtering, so the app does not suggest it for them.
+
+Preset sources (all under https://github.com/betaflight/firmware-presets/tree/master/presets/4.5/tune):
+- `uav_tech/UAV_tech_Whoop.txt`, `UAV_tech_Cinewhoop.txt`, `UAV_tech_Micro.txt`, `UAV_tech_5in_Freestyle_575-650.txt`, `UAV_tech_6-7in.txt`, `UAV_tech_8-9in.txt`, `UAV_tech_10in.txt` (OFFICIAL)
+- `supafly_fpv/SupaflyFPV_Freestyle_3_4_Inch_EasyTune.txt`, `_5_Inch_`, `_6_and_`, `_7_Inch_` (OFFICIAL)
+- `aos_rc/aos_65mm_tune.txt` (EXPERIMENTAL), `aos_cine20_tune.txt`, `aos_cine25_tune.txt`, `aos_cine35_tune.txt`, `aos_7_tune.txt` (Chris Rosser)
+- `karate/karate_brushless_whoop.txt`, `karate/karate_whoop_late_2024.txt`
+- `mouse_fpv/mouseFPV_toothpick3_3s.txt`
+- `defaults.txt` (4.5 default PIDs)
 
 ## Sources
 - Betaflight 4.3 Tuning Notes: https://betaflight.com/docs/wiki/tuning/4-3-Tuning-Notes
@@ -198,5 +237,6 @@ The user picks a flight style. The style changes the **targets and secondary set
 - Oscar Liang, PID and filter tuning with blackbox: https://oscarliang.com/pid-filter-tuning-blackbox/
 - Oscar Liang, RPM filter: https://oscarliang.com/rpm-filter/
 - Plasmatree PID-Analyzer: https://github.com/plasmatree/pid-analyzer
+- Betaflight official presets repository (per-size baselines, section 11): https://github.com/betaflight/firmware-presets
 - Unmanned Tech, autotune review: https://blog.unmanned.tech/betaflight-autotune-setup-pid-reality-check/
 - Unmanned Tech, Chris Rosser 2026.06 course: https://blog.unmanned.tech/betaflight-2026-06-blackbox-chirp-tuning-course/

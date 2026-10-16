@@ -3,7 +3,7 @@
 // section 2: mechanical, RPM filtering, filters, P and D, I / iterm relax, feedforward,
 // then throttle related fixes.
 
-import { STYLES, COMMON, FF_AVERAGING } from './styles.js';
+import { STYLES, COMMON, FF_AVERAGING, getSize } from './styles.js';
 import { STEP_TARGETS, AXIS_MISMATCH, TPA_CHECK, MIN_WINDOWS_TO_ACT } from './thresholds.js';
 import { compareVersion } from '../blackbox/flightlog.js';
 
@@ -27,13 +27,20 @@ export function buildContext(log, analysis, inputs) {
   const gyroSlider = s.present && s.gyroFilter === 1 && s.gyroMult > 0;
   const dtermSlider = s.present && s.dtermFilter === 1 && s.dtermMult > 0;
   const mechanicalSuspect = levels.gyroUnfilt === 'high';
+  const size = getSize(inputs.size);
+  const baseTargets = STEP_TARGETS[style.id];
+  // D above P is normal on whoops and big quads (rulebook section 11). Cinematic keeps its own
+  // "up to 20% above P" if that is higher.
+  const maxDtoP = style.id === 'cinematic' ? Math.max(style.maxDtoP, size.maxDtoP ?? 0) : size.maxDtoP ?? style.maxDtoP;
   return {
     log,
     cfg,
     analysis,
     inputs,
     style,
-    targets: STEP_TARGETS[style.id],
+    size,
+    maxDtoP,
+    targets: { ...baseTargets, riseSlowMs: baseTargets.riseSlowMs * (size.riseScale ?? 1) },
     levels,
     fwOk,
     motorTemp,
@@ -82,6 +89,17 @@ function mechanicalRules(ctx) {
 function rpmRules(ctx) {
   const out = [];
   const f = ctx.cfg.filters;
+  if (ctx.cfg.brushed) {
+    out.push(rec({
+      kind: 'advice',
+      category: 'filter',
+      severity: 'info',
+      title: 'Brushed motors: no RPM filter',
+      why: 'This quad runs brushed motors, which cannot do bidirectional DShot, so there is no RPM filtering. The dynamic notch and lowpass filters do all the work, which is why noise and motor heat matter even more here.',
+      src: ['bf43', 'firmware'],
+    }));
+    return out;
+  }
   if (!ctx.cfg.dshotBidir) {
     out.push(rec({
       kind: 'advice',
@@ -92,15 +110,16 @@ function rpmRules(ctx) {
       src: ['oscarRpm', 'bf43'],
     }));
   } else if (f.rpmMinHz !== undefined && f.rpmFadeHz !== undefined) {
+    const is5 = ctx.inputs.size === '5';
     const common = (f.rpmMinHz === 80 && f.rpmFadeHz === 50) || (f.rpmMinHz === 100 && f.rpmFadeHz === 70);
-    if (!common) {
+    if ((is5 && !common) || (!is5 && ctx.size.rpmNote)) {
       out.push(rec({
         kind: 'advice',
         category: 'filter',
         severity: 'info',
         title: 'RPM filter crossfade',
-        why: `You are on rpm_filter_min_hz = ${f.rpmMinHz} and rpm_filter_fade_range_hz = ${f.rpmFadeHz}. Most quads are happy on 80 / 50, very clean builds can go 100 / 70, and big low-RPM quads go proportionally lower. Leaving this to you since it depends on the build.`,
-        src: ['bf43', 'oscarRpm'],
+        why: `You are on rpm_filter_min_hz = ${f.rpmMinHz} and rpm_filter_fade_range_hz = ${f.rpmFadeHz}. ${ctx.size.rpmNote ?? ''} Big low-RPM quads go proportionally lower. Leaving this to you since it depends on the build.`.replace(/\s+/g, ' '),
+        src: is5 ? ['bf43', 'oscarRpm'] : ['bf43', 'oscarRpm', ...ctx.size.src],
       }));
     }
   }
@@ -136,11 +155,12 @@ function filterRules(ctx) {
       if (needMin < f.dynNotchMin) changes.push({ name: 'dyn_notch_min_hz', from: f.dynNotchMin, to: needMin, group: 'notch' });
       if (needMax > f.dynNotchMax && needMax <= nyq) changes.push({ name: 'dyn_notch_max_hz', from: f.dynNotchMax, to: Math.max(200, needMax), group: 'notch' });
       if (changes.length) {
+        const outside = resonances.filter((p) => p.freq - 20 < f.dynNotchMin || p.freq + 20 > f.dynNotchMax);
         out.push(rec({
           category: 'filter',
           severity: 'medium',
           title: 'Widen the dynamic notch range to cover the resonance',
-          why: `Resonance peaks at ${resonances.map((p) => Math.round(p.freq) + ' Hz').join(', ')} sit outside the notch range (${f.dynNotchMin} to ${f.dynNotchMax} Hz). Covering them with about 20 Hz margin each side lets the notch actually track them.`,
+          why: `${outside.length === 1 ? 'The resonance peak at' : 'Resonance peaks at'} ${outside.map((p) => Math.round(p.freq) + ' Hz').join(', ')} ${outside.length === 1 ? 'sits' : 'sit'} outside or right at the edge of the notch range (${f.dynNotchMin} to ${f.dynNotchMax} Hz). Covering ${outside.length === 1 ? 'it' : 'them'} with about 20 Hz margin each side lets the notch actually track ${outside.length === 1 ? 'it' : 'them'}.`,
           src: ['rulebook', 'bf43'],
           changes,
         }));
@@ -385,7 +405,7 @@ function pidRules(ctx) {
   const pitchC = enough(pitch) ? classifyStep(pitch.metrics, t) : { issue: 'none' };
   const blockIncreases = ctx.mechanicalSuspect;
   const dpRatio = ctx.cfg.axes[0].P > 0 ? ctx.cfg.axes[0].baseD / ctx.cfg.axes[0].P : 0;
-  const dRoomByRatio = dpRatio < ctx.style.maxDtoP - 0.02;
+  const dRoomByRatio = dpRatio < ctx.maxDtoP - 0.02;
   // D is limited by how clean the build is. High heat indicators or motors the pilot says ran
   // hot-but-holdable: no D. Moderate noise in the log: one click at most (see clicks below).
   const canRaiseD = !ctx.heatHigh && ctx.motorTemp !== 'warm' && dRoomByRatio && !blockIncreases;
@@ -415,7 +435,7 @@ function pidRules(ctx) {
         const reason = ctx.heatHigh || ctx.motorTemp === 'warm'
           ? 'motors are already hot or D-term noise is high, so D cannot go higher'
           : !dRoomByRatio
-            ? `D is already ${(dpRatio * 100).toFixed(0)}% of P, at the ${ctx.style.label.toLowerCase()} limit`
+            ? `D is already ${(dpRatio * 100).toFixed(0)}% of P, at the limit for a ${ctx.size.label} flown ${ctx.style.label.toLowerCase()}`
             : 'the hardware looks noisy';
         addPid({
           title: 'Less P to calm the overshoot',
@@ -598,17 +618,29 @@ function styleRules(ctx) {
   const h = ctx.log.headers;
 
   const toward = (cur, range) => clampInto(cur, range);
+  const size = ctx.size;
+
+  // Size classes can override a style setting (rulebook section 11): undefined keeps the style
+  // value, null means the sources disagree (no change), an array is the range for this size.
+  const resolve = (sizeVal, styleSpec, opts = {}) => {
+    if (sizeVal === undefined) return styleSpec;
+    if (sizeVal === null) return null;
+    return { range: sizeVal, src: size.src, sizeBased: true, onlyLower: opts.onlyLower };
+  };
 
   const setting = (cur, spec, cliName, title, why, extra = {}) => {
     if (cur === undefined || !spec) return;
     const [lo, hi] = spec.range;
     if (cur >= lo && cur <= hi) return;
     if (spec.onlyLower && cur < lo) return;
+    const rangeText = spec.sizeBased
+      ? `the range for a ${size.label} is ${lo === hi ? lo : `${lo} to ${hi}`}`
+      : `${s.label.toLowerCase()} range is ${lo} to ${hi}`;
     out.push(rec({
       category: 'setup',
       severity: 'low',
       title,
-      why: `${why} Currently ${cur}, ${s.label.toLowerCase()} range is ${lo} to ${hi}.${spec.provisional ? ' (Provisional: the rulebook only says "low" here.)' : ''}`,
+      why: `${why} Currently ${cur}, ${rangeText}.${spec.provisional ? ' (Provisional: the rulebook only says "low" here.)' : ''}`,
       src: spec.src,
       changes: [{ name: cliName, from: cur, to: toward(cur, spec.range), group: 'setting' }],
       ...extra,
@@ -634,27 +666,54 @@ function styleRules(ctx) {
       'RC smoothing amount for your style', 'Auto RC smoothing factor sets how much stick input gets smoothed.');
   }
 
-  setting(st.itermRelaxCutoff, s.itermRelaxCutoff, 'iterm_relax_cutoff', 'I-term relax cutoff for your style',
+  const itermSpec = resolve(size.itermRelax, s.itermRelaxCutoff, { onlyLower: s.id === 'cinematic' });
+  setting(st.itermRelaxCutoff, itermSpec, 'iterm_relax_cutoff', itermSpec?.sizeBased ? 'I-term relax cutoff for this size' : 'I-term relax cutoff for your style',
     'Lower values reduce bounce-back after flips, higher values hold tighter on fast moves.');
+  if (itermSpec === null && size.itermRelaxNote && st.itermRelaxCutoff !== undefined) {
+    out.push(rec({
+      kind: 'advice',
+      category: 'setup',
+      severity: 'info',
+      title: 'I-term relax cutoff',
+      why: `Left alone at ${st.itermRelaxCutoff}. ${size.itermRelaxNote} If you get bounce-back after flips, lower it in small steps.`,
+      src: [...size.src, 'itermRelax'],
+    }));
+  }
 
-  if (st.vbatSag !== undefined && st.vbatSag < COMMON.vbatSag.range[0]) {
+  const vbatSpec = resolve(size.vbatSag, COMMON.vbatSag);
+  if (vbatSpec && st.vbatSag !== undefined && st.vbatSag < vbatSpec.range[0]) {
+    const [lo, hi] = vbatSpec.range;
     out.push(rec({
       category: 'setup',
       severity: 'low',
       title: 'Turn on VBat sag compensation',
-      why: `It keeps the quad feeling the same from full pack to empty, which makes tuning more consistent. Enable it before tuning. Range is 40 to 70, currently ${st.vbatSag}.`,
-      src: COMMON.vbatSag.src,
-      changes: [{ name: 'vbat_sag_compensation', from: st.vbatSag, to: COMMON.vbatSag.range[0], group: 'setting' }],
+      why: `It keeps the quad feeling the same from full pack to empty, which makes tuning more consistent. Enable it before tuning. ${vbatSpec.sizeBased ? `Presets for a ${size.label} use ${lo === hi ? lo : `${lo} to ${hi}`}` : `Range is ${lo} to ${hi}`}, currently ${st.vbatSag}.`,
+      src: vbatSpec.src,
+      changes: [{ name: 'vbat_sag_compensation', from: st.vbatSag, to: lo, group: 'setting' }],
     }));
   }
 
   if (s.id === 'freestyle') {
-    setting(st.tpaRate, s.tpaRate, 'tpa_rate', 'Freestyle TPA rate', 'TPA lowers PIDs at high throttle.', { defaultOn: false });
-    setting(st.tpaBreakpoint, s.tpaBreakpoint, 'tpa_breakpoint', 'Freestyle TPA breakpoint', 'Where TPA starts to kick in.', { defaultOn: false });
-    setting(st.thrustLinear, s.thrustLinear, 'thrust_linear', 'Thrust linearization', 'Helps low-throttle authority. Drop master PIDs a notch or two first if you add a lot.', { defaultOn: false });
+    // The freestyle guide's TPA numbers are for 5 inch quads; presets for other sizes vary a lot.
+    if (size.tpa === undefined) {
+      setting(st.tpaRate, s.tpaRate, 'tpa_rate', 'Freestyle TPA rate', 'TPA lowers PIDs at high throttle.', { defaultOn: false });
+      setting(st.tpaBreakpoint, s.tpaBreakpoint, 'tpa_breakpoint', 'Freestyle TPA breakpoint', 'Where TPA starts to kick in.', { defaultOn: false });
+    }
+    setting(st.thrustLinear, resolve(size.thrustLinear, s.thrustLinear), 'thrust_linear', 'Thrust linearization', 'Helps low-throttle authority. It depends on your ESC PWM frequency, and drop master PIDs a notch or two first if you add a lot.', { defaultOn: false });
     if (ctx.cfg.dshotBidir) {
-      setting(st.dynIdleMinRpm, s.dynIdle, keys.dynIdle === 'dynamic_idle_min_rpm' ? 'dyn_idle_min_rpm' : keys.dynIdle ?? 'dyn_idle_min_rpm',
+      const idleSpec = resolve(size.dynIdle, s.dynIdle);
+      setting(st.dynIdleMinRpm, idleSpec, keys.dynIdle === 'dynamic_idle_min_rpm' ? 'dyn_idle_min_rpm' : keys.dynIdle ?? 'dyn_idle_min_rpm',
         'Dynamic idle', 'Dynamic idle (in hundreds of RPM) helps late-pack wobbles on fast flips and zero-throttle stability.', { defaultOn: false });
+      if (idleSpec === null && size.dynIdleNote && st.dynIdleMinRpm !== undefined) {
+        out.push(rec({
+          kind: 'advice',
+          category: 'setup',
+          severity: 'info',
+          title: 'Dynamic idle',
+          why: `Left alone at ${st.dynIdleMinRpm} (hundreds of RPM). ${size.dynIdleNote}`,
+          src: size.src,
+        }));
+      }
     }
     // Dynamic D advice on clean builds
     const ax = ctx.cfg.axes[0];

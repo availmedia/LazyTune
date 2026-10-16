@@ -187,8 +187,10 @@ describe('Rule engine: filters', () => {
 
   it('frame resonance below the notch range widens it with margin', () => {
     const peaks = [{ freq: 152, kind: 'frame', prominence: 12, residualDb: 1, attenuationDb: 12 }];
-    const { changes } = run(makeLog(), makeAnalysis({ peaks }));
+    const { changes, recs } = run(makeLog(), makeAnalysis({ peaks: [...peaks, { freq: 330, kind: 'frame', prominence: 8, residualDb: 1, attenuationDb: 12 }] }));
     expect.equal(changes.dyn_notch_min_hz?.to, 130);
+    const why = recs.find((r) => r.changes.some((c) => c.name === 'dyn_notch_min_hz')).why;
+    expect.ok(/152 Hz/.test(why) && !/330 Hz/.test(why), `only the peak outside the range is named: ${why}`);
   });
 
   it('raw filters when the gyro slider is off', () => {

@@ -138,6 +138,10 @@ export function readConfig(headers) {
     motorPoles: int(headers.motor_poles) ?? 14,
     motorKv: int(headers.motor_kv),
     dshotBidir: int(headers.dshot_bidir) === 1,
+    // Motor protocol enum: BRUSHED is 4 in 4.3 to 4.5 (motorPwmProtocolTypes_e) and in
+    // 2025.12+ (motorProtocolTypes_e). Brushed quads cannot run bidirectional DShot.
+    motorProtocol: int(pick(headers, 'motor_pwm_protocol', 'fast_pwm_protocol')?.value),
+    brushed: int(pick(headers, 'motor_pwm_protocol', 'fast_pwm_protocol')?.value) === 4,
     debugMode: headers.debug_mode_name || (headers.debug_mode !== undefined ? `#${headers.debug_mode}` : 'NONE'),
     highResolution: int(headers.blackbox_high_resolution) === 1,
     rcCommandScale: int(headers.rc_command_scale),

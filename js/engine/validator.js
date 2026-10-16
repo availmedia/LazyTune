@@ -8,7 +8,7 @@
 //   7. Warn on Betaflight version mismatches.
 //   8. Sliders vs raw numbers: never mix.
 
-import { SIZES } from './styles.js';
+import { getSize } from './styles.js';
 
 export const ROUND_CAP_PCT = 10;
 const CAP_TOLERANCE_PCT = 0.6; // integer rounding on small gains
@@ -151,7 +151,7 @@ function changeIncreases(c) {
 export function validate(recs, ctx, enabledIds) {
   const result = new Map();
   const cfg = ctx.cfg;
-  const size = SIZES[ctx.inputs.size] ?? SIZES.other;
+  const size = getSize(ctx.inputs.size);
   const enabled = new Set(enabledIds);
   const seenNames = new Map();
   const acceptedPidChanges = [];
@@ -229,9 +229,10 @@ export function validate(recs, ctx, enabledIds) {
             block(`${name} ${label} would change ${change.toFixed(1)}% this round (${b} to ${shown}). The cap is ${ROUND_CAP_PCT}% per round.`);
           }
         }
-        if (size.supported && size.pid) {
-          const rng = size.pid[['roll', 'pitch', 'yaw'][a]];
+        const rng = size.pid?.[['roll', 'pitch', 'yaw'][a]];
+        if (rng) {
           for (const term of ['P', 'D']) {
+            if (!rng[term]) continue;
             const [lo, hi] = rng[term];
             const nv = after[term];
             const ov = before[term];
@@ -240,9 +241,9 @@ export function validate(recs, ctx, enabledIds) {
             const hardHi = hi * 1.5;
             const movingAway = (nv < lo && nv < ov) || (nv > hi && nv > ov);
             if ((nv < hardLo || nv > hardHi) && movingAway) {
-              block(`${name} ${term} would be ${nv}, well outside the typical 5 inch range of ${lo} to ${hi}.`);
+              block(`${name} ${term} would be ${nv}, well outside the typical ${size.label} range of ${lo} to ${hi}.`);
             } else if ((nv < lo || nv > hi) && movingAway) {
-              warn(`${name} ${term} would be ${nv}, outside the typical 5 inch range of ${lo} to ${hi} (a sanity bound, not a target).`);
+              warn(`${name} ${term} would be ${nv}, outside the typical ${size.label} range of ${lo} to ${hi} (a sanity bound, not a target).`);
             }
           }
         }
@@ -250,8 +251,8 @@ export function validate(recs, ctx, enabledIds) {
       if (v.status !== 'blocked' && enabled.has(r.id)) acceptedPidChanges.push(...pidChanges);
     }
 
-    if (!size.supported && r.changes.some((c) => PID_GROUPS.has(c.group))) {
-      warn('No sourced PID ranges for this quad size yet (coming in Phase 3). Only the 10% per round cap and firmware limits are enforced.');
+    if (!size.pid && r.changes.some((c) => PID_GROUPS.has(c.group))) {
+      warn(`No sourced PID range for ${size.label} yet. Only the 10% per round cap and firmware limits are enforced.`);
     }
     if (r.needsApply && ctx.pidSliders && ctx.cfg.simplified.pidsMode > 0) {
       v.messages.push('Uses "simplified_tuning apply", which recalculates PIDs from the sliders on every PID profile that has sliders on.');

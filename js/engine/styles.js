@@ -56,24 +56,194 @@ export const COMMON = {
 
 export const FF_AVERAGING = ['OFF', '2_POINT', '3_POINT', '4_POINT'];
 
-// Quad sizes. Only 5 inch has sourced sanity ranges today (Freestyle Tuning Principles table).
-// Other sizes get per-size baselines in Phase 3; until then the validator only enforces the
-// per-round cap and firmware limits for them.
+// Quad size classes (rulebook section 11, from the official Betaflight presets repository;
+// 5 inch from the Freestyle Tuning Principles table in section 4).
+//
+// pid:          typical P / D ranges (sanity bounds for the validator, not targets). null = no
+//               sourced range, so only the per-round cap and firmware limits apply.
+// maxDtoP:      ceiling for base D / P before the engine prefers lowering P over raising D.
+//               undefined = use the style's value (5 inch guidance).
+// itermRelax:   undefined = style range, [lo, hi] = this range for every style, null = sources
+//               disagree, advice only.
+// dynIdle, thrustLinear, vbatSag, tpa: same convention. dynIdle is in hundreds of RPM.
+// riseScale:    multiplier on the style's "slow rise" threshold. Bigger and ducted craft are
+//               naturally slower. Provisional until calibrated against real logs.
+const WHOOP_PID = { roll: { P: [40, 95], D: [30, 105] }, pitch: { P: [40, 95], D: [30, 105] }, yaw: null };
+
 export const SIZES = {
+  whoop65: {
+    group: 'Whoops',
+    label: '65 mm tiny whoop (1S)',
+    pid: WHOOP_PID,
+    maxDtoP: 1.3,
+    itermRelax: null,
+    dynIdle: null,
+    dynIdleNote: 'Whoop presets disagree a lot here: Chris Rosser 65mm uses 100 (10,000 RPM), Karate whoop presets 120 to 200, UAV Tech whoop 40.',
+    itermRelaxNote: 'Whoop presets disagree: UAV Tech uses 5, Karate whoop presets 30 to 45.',
+    thrustLinear: [20, 25],
+    vbatSag: [100, 100],
+    tpa: null,
+    riseScale: 1.3,
+    rpmNote: 'Whoop motors spin very fast, so RPM filter defaults are usually fine. Many 65 mm whoops are brushed and cannot use it at all.',
+    src: ['presetUavWhoop', 'presetAos65', 'presetKarateWhoop'],
+  },
+  whoop75: {
+    group: 'Whoops',
+    label: '75 to 85 mm whoop (1S to 2S)',
+    pid: WHOOP_PID,
+    maxDtoP: 1.3,
+    itermRelax: null,
+    dynIdle: null,
+    dynIdleNote: 'Whoop presets disagree a lot here: Karate whoop presets use 120 to 200 (12,000 to 20,000 RPM), UAV Tech whoop 40.',
+    itermRelaxNote: 'Whoop presets disagree: UAV Tech uses 5, Karate whoop presets 30 to 45.',
+    thrustLinear: [20, 25],
+    vbatSag: [100, 100],
+    tpa: null,
+    riseScale: 1.3,
+    rpmNote: 'Whoop motors spin very fast, so RPM filter defaults are usually fine.',
+    src: ['presetUavWhoop', 'presetKarateWhoop'],
+  },
+  cine25: {
+    group: 'Cinewhoops (ducted)',
+    label: '2 to 2.5 inch cinewhoop',
+    pid: { roll: { P: [40, 75], D: [30, 105] }, pitch: { P: [40, 75], D: [30, 105] }, yaw: null },
+    maxDtoP: 1.3,
+    itermRelax: null,
+    dynIdle: null,
+    dynIdleNote: 'Cinewhoop presets range from 35 (UAV Tech) to 75 and 80 (Chris Rosser Cine25 / Cine20).',
+    itermRelaxNote: 'Only UAV Tech sets it for cinewhoops (5), so there is no sourced range yet.',
+    thrustLinear: [20, 20],
+    vbatSag: [100, 100],
+    tpa: null,
+    riseScale: 1.4,
+    src: ['presetUavCinewhoop', 'presetAosCine'],
+  },
+  cine35: {
+    group: 'Cinewhoops (ducted)',
+    label: '3 to 3.5 inch cinewhoop',
+    pid: { roll: { P: [45, 75], D: [30, 105] }, pitch: { P: [45, 75], D: [30, 105] }, yaw: null },
+    maxDtoP: 1.3,
+    itermRelax: null,
+    dynIdle: null,
+    dynIdleNote: 'Cinewhoop presets range from 35 (UAV Tech) to 50 (Chris Rosser Cine35).',
+    itermRelaxNote: 'Only UAV Tech sets it for cinewhoops (5), so there is no sourced range yet.',
+    thrustLinear: [20, 20],
+    vbatSag: [100, 100],
+    tpa: null,
+    riseScale: 1.4,
+    src: ['presetUavCinewhoop', 'presetAosCine'],
+  },
+  micro: {
+    group: 'Open props',
+    label: '2 to 4 inch micro / toothpick',
+    pid: { roll: { P: [45, 72], D: [45, 70] }, pitch: { P: [45, 72], D: [45, 70] }, yaw: null },
+    maxDtoP: 1.2,
+    itermRelax: undefined,
+    dynIdle: [30, 35],
+    thrustLinear: [20, 40],
+    vbatSag: undefined,
+    tpa: null,
+    riseScale: 1.0,
+    src: ['presetUavMicro', 'presetSupafly', 'presetMouseToothpick'],
+  },
   '5': {
-    label: '5 inch (6S 1600-1800KV / 4S 2400-2600KV)',
-    supported: true,
+    group: 'Open props',
+    label: '5 inch',
     pid: {
       roll: { P: [60, 70], I: [90, 100], D: [40, 50] },
       pitch: { P: [60, 70], I: [90, 100], D: [40, 50] },
       yaw: { P: [30, 40], I: [90, 100], D: [0, 0] },
     },
+    maxDtoP: undefined,
+    itermRelax: undefined,
+    dynIdle: undefined,
+    thrustLinear: undefined,
+    vbatSag: undefined,
+    tpa: undefined,
+    riseScale: 1.0,
+    rpmNote: 'Most quads are happy on 80 / 50, very clean builds can go 100 / 70.',
     src: ['freestyle'],
   },
-  other: {
-    label: 'Other size (whoop, 3 inch, 7 inch, X-class)',
-    supported: false,
+  '6': {
+    group: 'Open props',
+    label: '6 inch',
+    pid: { roll: { P: [52, 76], D: [48, 100] }, pitch: { P: [52, 76], D: [48, 100] }, yaw: null },
+    maxDtoP: 1.4,
+    itermRelax: [6, 10],
+    dynIdle: [30, 35],
+    thrustLinear: [20, 20],
+    vbatSag: undefined,
+    tpa: null,
+    riseScale: 1.15,
+    rpmNote: 'Bigger props spin slower, so the RPM filter minimum goes lower than on a 5 inch.',
+    src: ['presetSupafly', 'presetUav67'],
+  },
+  '7': {
+    group: 'Open props',
+    label: '7 inch long range',
+    pid: { roll: { P: [50, 82], D: [45, 100] }, pitch: { P: [50, 82], D: [45, 100] }, yaw: null },
+    maxDtoP: 1.4,
+    itermRelax: [6, 10],
+    dynIdle: [20, 35],
+    thrustLinear: [10, 20],
+    vbatSag: undefined,
+    tpa: null,
+    riseScale: 1.3,
+    rpmNote: 'SupaflyFPV 7 inch presets use rpm_filter_min_hz 50 to 60, lower than a 5 inch.',
+    src: ['presetSupafly', 'presetUav67', 'presetAos7'],
+  },
+  big: {
+    group: 'Open props',
+    label: '8 to 10 inch',
+    pid: { roll: { P: [35, 90], D: [50, 130] }, pitch: { P: [35, 90], D: [50, 130] }, yaw: null },
+    maxDtoP: 1.5,
+    itermRelax: [6, 10],
+    dynIdle: null,
+    dynIdleNote: 'UAV Tech 8 to 10 inch presets use 35. One source only, so this is left to you.',
+    thrustLinear: null,
+    vbatSag: undefined,
+    tpa: null,
+    riseScale: 1.6,
+    rpmNote: 'Big props spin slowly, so the RPM filter minimum goes well below the 5 inch default.',
+    src: ['presetUavBig'],
+  },
+  xclass: {
+    group: 'Open props',
+    label: 'X-class (13 inch and up)',
     pid: null,
+    maxDtoP: 1.5,
+    itermRelax: [3, 5],
+    dynIdle: null,
+    dynIdleNote: 'No sourced dynamic idle value for X-class yet.',
+    thrustLinear: null,
+    vbatSag: undefined,
+    tpa: null,
+    riseScale: 2.0,
+    rpmNote: 'Very large props: the RPM filter minimum goes far below the 5 inch default.',
+    src: ['rulebook'],
+  },
+  unlisted: {
+    group: 'Other',
+    label: 'Not listed (limited checks)',
+    pid: null,
+    maxDtoP: undefined,
+    itermRelax: null,
+    dynIdle: null,
+    thrustLinear: null,
+    vbatSag: null,
+    tpa: null,
+    riseScale: 1.0,
     src: [],
   },
 };
+
+// Display order, smallest to biggest. (Object key order cannot be trusted: JavaScript puts
+// integer-like keys such as '5' first.)
+export const SIZE_ORDER = ['whoop65', 'whoop75', 'cine25', 'cine35', 'micro', '5', '6', '7', 'big', 'xclass', 'unlisted'];
+
+// Older saved choices.
+export const SIZE_ALIASES = { other: 'unlisted' };
+
+export function getSize(id) {
+  return SIZES[id] ?? SIZES[SIZE_ALIASES[id]] ?? SIZES.unlisted;
+}

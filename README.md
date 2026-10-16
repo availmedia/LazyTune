@@ -27,13 +27,14 @@ Any static host works for deployment (GitHub Pages, Netlify, Cloudflare Pages). 
 | Noise | Welch spectra of raw gyro, filtered gyro and D-term. Throttle spectrogram with eRPM motor lines. Peaks are tracked across throttle to tell frame resonance from motor noise. |
 | Frequency response | Setpoint to gyro closed-loop response with coherence (best on 2026.6 CHIRP logs): bandwidth, resonant peak, latency. |
 | Recommendations | Rule engine in `js/engine/rules.js`, every rule cites its source. Style (Racing / Freestyle / Cinematic) changes targets and secondary settings. |
+| Size classes | 65 mm and 75 to 85 mm whoops, 2 to 2.5" and 3 to 3.5" cinewhoops, 2 to 4" micros, 5", 6", 7", 8 to 10", X-class. Ranges come from reviewed presets in Betaflight's official presets repo (rulebook section 11). The size is remembered per craft name. |
 | Safety | `js/engine/validator.js`, identical for every style. See below. |
 
 ## Safety rules (enforced in code)
 
 1. CLI text always starts with the `diff all` backup instruction; an undo CLI is generated for every round.
 2. P and D never move more than 10% in one round, judged on the combined effect of everything ticked.
-3. Every value is checked against firmware limits and, for 5 inch quads, the official typical ranges (sanity bounds, not targets).
+3. Every value is checked against firmware limits and the typical P / D range for the quad's size class (sanity bounds, not targets). X-class and unlisted sizes get the cap and firmware limits only.
 4. Filtering is never reduced when motor heat or noise indicators are high, or before the pilot confirms the motors were cool.
 5. The app asks for a motor temperature check for every new log and after every round.
 6. Rates, modes, failsafe and receiver settings are on a hard deny list.
@@ -66,4 +67,4 @@ The overshoot, rise time and noise thresholds in `js/engine/thresholds.js` are p
 ## Roadmap
 
 - Phase 2: Web Serial connection (Chrome / Edge): full `diff all` backup, apply, read back and verify, one-click restore.
-- Phase 3: per-size baselines (whoops, 3 inch, 7 inch long range, cinewhoops, X-class) and multi-round tuning history.
+- Phase 3: calibrate the per-size baselines against real logs, and multi-round tuning history.
