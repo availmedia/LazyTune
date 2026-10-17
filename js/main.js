@@ -6,6 +6,8 @@ import { STYLES, SIZES, SIZE_ORDER, SIZE_ALIASES, getSize } from './engine/style
 import { SOURCES } from './engine/sources.js';
 import { STEP_TARGETS } from './engine/thresholds.js';
 import { initUsb } from './ui/usb.js';
+import { initApply } from './ui/apply.js';
+import { serialSupported } from './serial/fc.js';
 
 // ------------------------------------------------------------------ helpers
 
@@ -396,9 +398,11 @@ function renderTune() {
           <div class="cli-head"><h3>CLI for Betaflight</h3><span id="cliCount" class="tag"></span></div>
           <textarea class="cli" id="cliText" readonly spellcheck="false" aria-label="CLI commands"></textarea>
           <div class="btn-row">
-            <button class="btn btn--primary" id="copyCli" type="button">Copy CLI</button>
+            <button class="btn btn--primary" id="writeQuad" type="button" ${serialSupported() ? '' : 'disabled title="Needs Chrome or Edge on a computer"'}>Write to quad over USB</button>
+            <button class="btn" id="copyCli" type="button">Copy CLI</button>
             <button class="btn" id="downloadCli" type="button">Download .txt</button>
           </div>
+          <p class="hint" style="margin:0">${serialSupported() ? 'Writing backs up first, verifies everything and only saves if every check passes.' : 'Writing to the quad needs Chrome or Edge. You can still copy the CLI and paste it into Betaflight yourself.'}</p>
           <details class="undo">
             <summary>Undo this round</summary>
             <textarea class="cli" id="undoText" readonly spellcheck="false" aria-label="Undo CLI"></textarea>
@@ -446,6 +450,10 @@ function renderTune() {
       refreshTuneState();
     });
   });
+  $('#writeQuad').addEventListener('click', () => {
+    if (!selectedRecs().length) return toast('Tick at least one change first');
+    applyUi.open();
+  });
   $('#copyCli').addEventListener('click', async () => {
     const text = $('#cliText').value;
     if (!text) return toast('Nothing selected yet');
@@ -454,7 +462,7 @@ function renderTune() {
   $('#downloadCli').addEventListener('click', () => {
     const text = $('#cliText').value;
     if (!text) return toast('Nothing selected yet');
-    download(`avail-tune-${slug(state.summary.config.craftName || 'quad')}-${new Date().toISOString().slice(0, 10)}.txt`, text);
+    download(`lazytune-${slug(state.summary.config.craftName || 'quad')}-${new Date().toISOString().slice(0, 10)}.txt`, text);
   });
   $('#copyUndo').addEventListener('click', async () => {
     const text = $('#undoText').value;
@@ -462,6 +470,13 @@ function renderTune() {
     toast((await copyText(text)) ? 'Undo CLI copied' : 'Copy failed');
   });
   refreshTuneState();
+}
+
+/** Ticked recommendations that passed validation: exactly what the CLI text and the writer use. */
+function selectedRecs() {
+  if (!state.validation) return [];
+  const { result } = state.validation;
+  return state.recs.filter((r) => r.kind === 'change' && state.enabled.has(r.id) && result.get(r.id)?.status !== 'blocked');
 }
 
 function slug(s) {
@@ -516,7 +531,7 @@ function refreshTuneState() {
     el.querySelector('.val-msgs').innerHTML = v.messages.map((m) => `<li class="${v.status === 'blocked' && !m.startsWith('Uses') ? 'blocked' : v.status === 'warn' ? 'warn' : ''}">${esc(m)}</li>`).join('');
   }
   // A blocked item that is still ticked gets unticked so it never reaches the CLI.
-  const selected = state.recs.filter((r) => state.enabled.has(r.id) && result.get(r.id).status !== 'blocked');
+  const selected = selectedRecs();
   const meta = {
     craft: state.summary.config.craftName,
     style: STYLES[state.inputs.style].label,
@@ -1031,6 +1046,13 @@ function initInputs() {
 
 initInputs();
 const usb = initUsb({ onLog: (file, bytes) => handleFile(file, bytes), toast });
+const applyUi = initApply({
+  getContext: () => ({
+    changes: selectedRecs().flatMap((r) => r.changes.map((c) => ({ name: c.name, from: c.from, to: c.to }))),
+    config: state.summary?.config,
+  }),
+  toast,
+});
 
 // Exposed for the test page and debugging.
-window.__availTune = { state, handleFile, connectPort: (port) => usb.connectPort(port) };
+window.__availTune = { state, handleFile, connectPort: (port) => usb.connectPort(port), applyUi, selectedRecs };

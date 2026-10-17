@@ -96,12 +96,13 @@ export function readConfig(headers) {
   let rxRateHz;
   let rxRateSource;
   if (headers.rc_smoothing_rx_smoothed !== undefined && int(headers.rc_smoothing_rx_smoothed) > 0) {
-    rxRateHz = int(headers.rc_smoothing_rx_smoothed);
+    // The firmware logs the measured rate (e.g. 502 on a 500 Hz link). Snap to the link setting.
+    rxRateHz = snapRxRate(int(headers.rc_smoothing_rx_smoothed));
     rxRateSource = 'log header (rc_smoothing_rx_smoothed)';
   } else if (headers.rc_smoothing_rx_average !== undefined && int(headers.rc_smoothing_rx_average) > 0) {
     // Older firmware logged the average frame interval. Small values are ms, large values are us.
     const v = int(headers.rc_smoothing_rx_average);
-    rxRateHz = v <= 50 ? Math.round(1000 / v) : Math.round(1e6 / v);
+    rxRateHz = snapRxRate(v <= 50 ? Math.round(1000 / v) : Math.round(1e6 / v));
     rxRateSource = 'log header (rc_smoothing_rx_average)';
   }
 
@@ -215,6 +216,12 @@ function median(arr) {
 }
 
 const COMMON_RX_RATES = [50, 100, 150, 200, 250, 333, 500, 1000];
+
+/** Snaps a measured link rate to a standard one when it is within 5 %. */
+export function snapRxRate(hz) {
+  for (const r of COMMON_RX_RATES) if (Math.abs(hz - r) <= r * 0.05) return r;
+  return hz;
+}
 
 /** Estimates the radio link rate from how often rcCommand changes while sticks move. */
 export function estimateRxRate(time, rc, logRateHz) {

@@ -10,7 +10,7 @@ $listener.Prefixes.Add("http://localhost:$Port/")
 try {
   $listener.Start()
 } catch {
-  Write-Host "Port $Port is already in use. If Avail Tune is already running, just open http://localhost:$Port/"
+  Write-Host "Port $Port is already in use. If LazyTune is already running, just open http://localhost:$Port/"
   Write-Host "Otherwise pick another port:  powershell -ExecutionPolicy Bypass -File serve.ps1 -Port 8650"
   exit 1
 }

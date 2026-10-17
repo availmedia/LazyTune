@@ -18,8 +18,11 @@ export class FakeFlightController {
     fragment = true,
     openError = null,
     seed = 1,
+    cli = null, // a FakeCli, for write tests
   } = {}) {
-    Object.assign(this, { flash, totalSize, maxChunk, craftName, versionBytes, flashSupported, flashReady, replyInV1, faults, fragment, openError });
+    Object.assign(this, { flash, totalSize, maxChunk, craftName, versionBytes, flashSupported, flashReady, replyInV1, faults, fragment, openError, cli });
+    this.cliMode = false;
+    this.bootloaderTriggered = false;
     this.received = []; // command ids, in order
     this.requestCount = 0;
     this.readRequests = 0;
@@ -33,6 +36,8 @@ export class FakeFlightController {
     if (this.openError) throw this.openError;
     if (this.isOpen) throw new DOMException('The port is already open.', 'InvalidStateError');
     this.isOpen = true;
+    this.cliMode = false;
+    this.rx = [];
     this.readable = new ReadableStream({
       start: (controller) => {
         this.controller = controller;
@@ -55,7 +60,23 @@ export class FakeFlightController {
   }
 
   onBytes(chunk) {
-    for (const b of chunk) this.rx.push(b);
+    if (this.cliMode) {
+      this.onCliBytes(chunk);
+      return;
+    }
+    for (const b of chunk) {
+      if (this.rx.length === 0 && b !== 0x24) {
+        // Byte outside an MSP frame: what msp_serial.c evaluates as non-MSP data.
+        if (b === 0x52) this.bootloaderTriggered = true; // 'R' = reboot to bootloader
+        if (b === 0x23 && this.cli) {
+          // '#': enter the CLI after the 100 ms guard time.
+          clearTimeout(this.cliTimer);
+          this.cliTimer = setTimeout(() => this.enterCli(), 110);
+        }
+        continue;
+      }
+      this.rx.push(b);
+    }
     // Parse complete v2 requests: $ X < flags cmd16 size16 payload crc
     for (;;) {
       const start = this.rx.indexOf(0x24);
@@ -78,6 +99,67 @@ export class FakeFlightController {
     }
   }
 
+  // ---------------------------------------------------------------- CLI
+
+  enterCli() {
+    if (!this.isOpen) return;
+    this.cliMode = true;
+    this.cliEntered = (this.cliEntered ?? 0) + 1;
+    this.lineBuf = '';
+    this.sendText("\r\nEntering CLI Mode, type 'exit' to reboot, or 'help'\r\n\r\n# ");
+  }
+
+  onCliBytes(chunk) {
+    for (const b of chunk) {
+      const c = String.fromCharCode(b);
+      if (c === '\n' || c === '\r') {
+        if (!this.lineBuf) continue;
+        const line = this.lineBuf.replace(/#.*$/, '').trim();
+        this.lineBuf = '';
+        this.sendText('\r\n');
+        if (!line) {
+          this.sendText('\r\n# ');
+          continue;
+        }
+        const res = this.cli.exec(line);
+        if (res.unplug) {
+          this.unplug();
+          return;
+        }
+        if (res.out) this.sendText(`${res.out.replace(/\r?\n/g, '\r\n')}\r\n`);
+        if (res.reboot) {
+          this.reboot();
+          return;
+        }
+        this.sendText('\r\n# ');
+      } else if (b >= 32 && b <= 126) {
+        this.lineBuf += c;
+        this.sendText(c); // interactive echo
+      }
+    }
+  }
+
+  sendText(s) {
+    this.send(Uint8Array.from([...s].map((ch) => ch.charCodeAt(0))));
+  }
+
+  /** Board reboot: the USB port drops and the config is reloaded from "EEPROM". */
+  reboot() {
+    this.cliMode = false;
+    this.reboots = (this.reboots ?? 0) + 1;
+    this.cli.boot();
+    // The port drops a moment later (after the last bytes went out). Only this connection.
+    const ctrl = this.controller;
+    setTimeout(() => {
+      if (this.controller === ctrl) this.isOpen = false;
+      try {
+        ctrl.close();
+      } catch {
+        /* closed */
+      }
+    }, 20);
+  }
+
   handle(cmd, payload) {
     this.received.push(cmd);
     this.requestCount++;
@@ -95,9 +177,11 @@ export class FakeFlightController {
       case MSP.BOARD_INFO:
         reply = [...'S7X2'].map((c) => c.charCodeAt(0)).concat([0, 0, 0]);
         break;
-      case MSP.NAME:
-        reply = [...this.craftName].map((c) => c.charCodeAt(0));
+      case MSP.NAME: {
+        const n = this.cli ? (this.cli.ram.master.get('name') === '-' ? '' : this.cli.ram.master.get('name')) : this.craftName;
+        reply = [...n].map((c) => c.charCodeAt(0));
         break;
+      }
       case MSP.DATAFLASH_SUMMARY: {
         const flags = (this.flashSupported ? 2 : 0) | (this.flashReady ? 1 : 0);
         reply = [flags, ...u32(this.flashSupported ? 4096 : 0), ...u32(this.flashSupported ? this.totalSize : 0), ...u32(this.flashSupported ? this.flash.length : 0)];

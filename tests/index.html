@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Avail Tune Tests</title>
+  <title>LazyTune Tests</title>
   <style>
     :root { color-scheme: dark; }
     body { background: #0b0e13; color: #e6e9ef; font: 13px/1.5 ui-monospace, Consolas, monospace; margin: 0; padding: 20px 24px; }
@@ -15,7 +15,7 @@
   </style>
 </head>
 <body>
-  <h1>Avail Tune test suite</h1>
+  <h1>LazyTune test suite</h1>
   <div id="summary">Running...</div>
   <div id="out"></div>
   <script type="module">
@@ -26,6 +26,8 @@
     import './sizes.test.js';
     import './integration.test.js';
     import './serial.test.js';
+    import './writer.test.js';
+    import './reallog.test.js';
     import './ui.test.js';
     run();
   </script>

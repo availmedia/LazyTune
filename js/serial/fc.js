@@ -57,6 +57,10 @@ export class FcConnection {
     this.queue = Promise.resolve();
     this.badFrames = 0;
     this.closed = false;
+    this.textMode = false;
+    this.text = '';
+    this.lastTextAt = 0;
+    this.textWaiter = null;
     this.parser = new MspParser(
       (frame) => this.onFrame(frame),
       () => {
@@ -83,7 +87,17 @@ export class FcConnection {
       for (;;) {
         const { value, done } = await this.reader.read();
         if (done) break;
-        if (value) this.parser.push(value);
+        if (!value) continue;
+        if (this.textMode) {
+          // CLI mode: plain text (latin1 is fine, the CLI only prints ASCII).
+          let s = '';
+          for (let i = 0; i < value.length; i++) s += String.fromCharCode(value[i]);
+          this.text += s;
+          this.lastTextAt = performance.now();
+          this.textWaiter?.();
+        } else {
+          this.parser.push(value);
+        }
       }
     } catch {
       /* port errored: unplugged or reset */
@@ -91,6 +105,40 @@ export class FcConnection {
     // The stream ended. Remember it so later requests fail straight away instead of timing out.
     this.lost = true;
     if (!this.closed && this.pending) this.pending.reject(new SerialError('The flight controller disconnected.', 'disconnected'));
+    this.textWaiter?.();
+  }
+
+  /** Raw write, used by the CLI layer (js/serial/cli.js), which owns what may be sent. */
+  async writeRaw(bytes) {
+    if (this.closed || this.lost) throw new SerialError('The flight controller disconnected.', 'disconnected');
+    await this.writer.write(bytes);
+  }
+
+  /** Waits until predicate() is true, re-checking whenever text arrives or every 50 ms. */
+  waitForText(predicate, timeoutMs) {
+    return new Promise((resolve, reject) => {
+      const t0 = performance.now();
+      let timer = null;
+      const check = () => {
+        if (predicate()) {
+          cleanup();
+          resolve();
+        } else if (this.lost || this.closed) {
+          cleanup();
+          reject(new SerialError('The flight controller disconnected.', 'disconnected'));
+        } else if (performance.now() - t0 > timeoutMs) {
+          cleanup();
+          reject(new SerialError('The flight controller stopped answering.', 'timeout'));
+        }
+      };
+      const cleanup = () => {
+        clearInterval(timer);
+        if (this.textWaiter === check) this.textWaiter = null;
+      };
+      this.textWaiter = check;
+      timer = setInterval(check, 50);
+      check();
+    });
   }
 
   onFrame(frame) {
@@ -102,6 +150,7 @@ export class FcConnection {
 
   /** One request at a time, answered in order (MSP is request / response). */
   request(cmd, payload = new Uint8Array(0), { timeoutMs = this.timeoutMs } = {}) {
+    if (this.textMode) return Promise.reject(new SerialError('In CLI mode, MSP is not available.', 'climode'));
     if (!READ_ONLY_COMMANDS.has(cmd)) {
       return Promise.reject(new SerialError(`Command ${cmd} is not a read-only command. This app never writes to the flight controller.`, 'forbidden'));
     }

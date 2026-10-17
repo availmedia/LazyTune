@@ -219,7 +219,20 @@ function filterRules(ctx) {
 
   // Lowpass filters. Priority for removing delay: gyro LPF first, then notch, then D-term.
   const L = ctx.levels;
-  const cleanEnough = L.gyroFilt === 'clean' && L.motor === 'clean' && L.dterm !== 'high' && ctx.motorTemp === 'cool' && !ctx.mechanicalSuspect;
+  // Rulebook section 3: log at 2 kHz for filter tuning. A slower log cannot see the noise a
+  // filter reduction would let through, so reductions need at least ~2 kHz.
+  const fastEnoughLog = ctx.analysis.fs >= 1900;
+  const cleanEnough = fastEnoughLog && L.gyroFilt === 'clean' && L.motor === 'clean' && L.dterm !== 'high' && ctx.motorTemp === 'cool' && !ctx.mechanicalSuspect;
+  if (!fastEnoughLog && L.gyroFilt === 'clean' && L.motor === 'clean' && L.dterm !== 'high' && ctx.motorTemp === 'cool' && !ctx.mechanicalSuspect) {
+    out.push(rec({
+      kind: 'advice',
+      category: 'filter',
+      severity: 'info',
+      title: 'Log at 2 kHz to tune filters',
+      why: `Noise looks low, so there may be room to cut filter delay. But this log is ${Math.round(ctx.analysis.fs)} Hz, which only shows noise up to ${Math.round(ctx.analysis.fs / 2)} Hz, so filtering is not reduced from it. Set the blackbox rate to 2 kHz and fly another pack.`,
+      src: ['rulebook', 'oscarBlackbox'],
+    }));
+  }
 
   if (L.gyroFilt === 'high') {
     out.push(gyroFilterRec(ctx, -10, 'Add a bit more gyro filtering', 'The filtered gyro (what the PID loop actually sees) is noisy. More gyro filtering protects the motors while you sort out the noise source.'));

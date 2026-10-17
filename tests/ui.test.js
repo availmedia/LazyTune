@@ -2,6 +2,7 @@ import { describe, it, expect } from './runner.js';
 import { writeLog } from './bbl-writer.js';
 import { simulateFlight } from './sim.js';
 import { FakeFlightController } from './fake-fc.js';
+import { FakeCli } from './fake-cli.js';
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -154,6 +155,60 @@ describe('UI smoke test', () => {
     doc.getElementById('usbBtn').click();
     expect.ok(/Plug the quad/.test(dlg.textContent), 'reopening starts from step one, not a stale connection');
     dlg.close();
+    frame.remove();
+  });
+
+  it('writes a round to a simulated quad, then undoes it, from the UI', async () => {
+    const { frame, win, doc, errors } = await openApp();
+    const sim = simulateFlight({ seed: 3, seconds: 25, frameAmp: 2, motorAmp: 3, axes: [{ wnHz: 11, zeta: 0.4, delayMs: 3 }, { wnHz: 11, zeta: 0.45, delayMs: 3 }, { wnHz: 8, zeta: 0.8, delayMs: 4 }] });
+    const bytes = writeLog(sim.frames, { headers: { ...sim.headers, 'Craft name': 'Vapor-D6', 'Board information': 'GEPR GEPRCF722' }, iInterval: 64 });
+    await win.__availTune.handleFile(new win.File([bytes], 'LOG.BBL'));
+    await until(() => !doc.getElementById('results').hidden);
+    doc.getElementById('sizeInline').value = '5';
+    doc.getElementById('sizeConfirm').click();
+    doc.querySelector('[data-temp="cool"]').click();
+    await wait(50);
+
+    // A quad that matches its log: every value the round changes starts where the log says.
+    const changes = win.__availTune.selectedRecs().flatMap((r) => r.changes);
+    expect.ok(changes.length >= 3, `changes selected: ${changes.length}`);
+    const cli = new FakeCli({ overrides: { master: { name: 'Vapor-D6' } } });
+    for (const c of changes) cli.setValue(c.name, String(c.from), cli.saved);
+    cli.boot();
+    cli.applySimplified();
+    cli.saved = { ...cli.ram, master: new Map(cli.ram.master), profiles: cli.ram.profiles.map((p) => new Map(p)), rates: cli.ram.rates.map((r) => new Map(r)), other: [...cli.ram.other] };
+    const fake = new FakeFlightController({ cli });
+    const ui = win.__availTune.applyUi;
+    ui.setPortProvider(async () => fake, async () => fake);
+    ui.setReopenDelay(60);
+    ui.setDownloadBackups(false);
+
+    doc.getElementById('writeQuad').click();
+    const dlg = doc.getElementById('dlg-apply');
+    expect.ok(dlg.open, 'write dialog open');
+    const writeBtn = dlg.querySelector('[data-act="write"]');
+    expect.ok(writeBtn.disabled, 'locked until the checks are ticked');
+    dlg.querySelectorAll('[data-check]').forEach((cb) => {
+      cb.checked = true;
+      cb.dispatchEvent(new win.Event('change'));
+    });
+    expect.ok(!writeBtn.disabled);
+    writeBtn.click();
+    await until(() => dlg.querySelector('.callout--ok, .callout--error'), 40000);
+    expect.ok(dlg.querySelector('.callout--ok'), `write failed: ${dlg.querySelector('.callout--error')?.textContent} ${dlg.querySelector('.detail-list')?.textContent ?? ''}`);
+    for (const c of changes) expect.equal(String(cli.get(c.name, cli.saved)).toUpperCase(), String(c.to).toUpperCase(), `${c.name} saved`);
+    expect.ok(/Confirmed after the reboot/.test(dlg.textContent), 'verified after reboot');
+    expect.ok(!fake.bootloaderTriggered);
+
+    // Undo from the result screen
+    dlg.querySelector('[data-act="undo"]').click();
+    const rdlg = doc.getElementById('dlg-restore');
+    await until(() => rdlg.querySelector('#restoreRun .callout--ok, #restoreRun .callout--error'), 40000);
+    expect.ok(rdlg.querySelector('#restoreRun .callout--ok'), `undo failed: ${rdlg.querySelector('#restoreRun')?.textContent}`);
+    for (const c of changes) expect.equal(String(cli.get(c.name, cli.saved)).toUpperCase(), String(c.from).toUpperCase(), `${c.name} restored`);
+    expect.ok(rdlg.querySelectorAll('.item-list li').length >= 1, 'backups listed');
+    rdlg.close();
+    expect.equal(errors.length, 0, errors.join(' | '));
     frame.remove();
   });
 

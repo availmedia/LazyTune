@@ -15,7 +15,7 @@ export const SOURCES = {
   oscarRpm: { title: 'Oscar Liang: RPM filter', url: 'https://oscarliang.com/rpm-filter/', official: false },
   plasmatree: { title: 'Plasmatree PID-Analyzer', url: 'https://github.com/plasmatree/pid-analyzer', official: false },
   firmware: { title: 'Betaflight firmware source (simplified_tuning.c, blackbox.c)', url: 'https://github.com/betaflight/betaflight/tree/master/src/main', official: true },
-  rulebook: { title: 'Avail tuning rulebook (project research doc)', url: null, official: false },
+  rulebook: { title: 'LazyTune rulebook (project research doc)', url: null, official: false },
 
   // Per-size baselines (rulebook section 11): Betaflight official presets repository, 4.5 tunes.
   presetUavWhoop: { title: 'UAV Tech Whoop preset (Betaflight presets)', url: `${PRESETS}/uav_tech/UAV_tech_Whoop.txt`, official: true },

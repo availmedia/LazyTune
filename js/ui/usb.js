@@ -177,9 +177,10 @@ export function initUsb({ onLog, toast }) {
     showStart();
   });
 
+  // Opening the dialog always starts fresh: any leftover connection is released first.
   btn.addEventListener('click', () => {
-    if (fc && !fc.closed && !fc.lost && summary) showConnected();
-    else showStart();
+    disconnect();
+    showStart();
     dlg.showModal();
   });
 

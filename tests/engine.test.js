@@ -179,6 +179,14 @@ describe('Rule engine: filters', () => {
     expect.ok(!changes.simplified_dterm_filter_multiplier, 'D-term waits for the gyro');
   });
 
+  it('a 1 kHz log never reduces filtering, it asks for a 2 kHz log instead', () => {
+    const an = makeAnalysis();
+    an.fs = 1000;
+    const { recs } = run(makeLog(), an);
+    expect.ok(!recs.some((r) => r.changes.some((c) => c.reducesFiltering)), 'no reductions');
+    expect.ok(recs.some((r) => /2 kHz/.test(r.title)), 'advice to log at 2 kHz');
+  });
+
   it('high D-term noise: adds D-term filtering, never removes it', () => {
     const { changes, recs } = run(makeLog(), makeAnalysis({ levels: { dterm: 'high' } }));
     expect.equal(changes.simplified_dterm_filter_multiplier?.to, 90);

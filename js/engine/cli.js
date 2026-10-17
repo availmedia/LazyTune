@@ -4,7 +4,7 @@ const SLIDER_NAMES = /^simplified_/;
 
 function header(meta, title) {
   const lines = [
-    `# Avail Tune: ${title}`,
+    `# LazyTune: ${title}`,
     `# Craft: ${meta.craft || 'unnamed'} | Style: ${meta.style} | Firmware: ${meta.firmware}`,
     `# Log: ${meta.fileName}${meta.logIndex !== undefined ? ` (log ${meta.logIndex + 1})` : ''} | Generated ${meta.date}`,
   ];

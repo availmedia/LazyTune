@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Avail Tune</title>
+  <title>LazyTune</title>
   <meta name="description" content="Free Betaflight PID and filter tuner. Upload a blackbox log, get step response, noise analysis and safe, capped CLI recommendations for your flying style.">
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#0b0e13">
@@ -12,9 +12,9 @@
 </head>
 <body>
   <header class="topbar">
-    <a class="brand" href="./" aria-label="Avail Tune home">
+    <a class="brand" href="./" aria-label="LazyTune home">
       <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="var(--surface-2)"/><path d="M5 21c3 0 4-10 7-10s3 8 6 8 3-6 5-6 2 3 4 3" fill="none" stroke="var(--accent)" stroke-width="2.6" stroke-linecap="round"/></svg>
-      <span class="brand-name">Avail Tune</span>
+      <span class="brand-name">LazyTune</span>
       <span class="brand-tag">Blackbox tuner for Betaflight</span>
     </a>
     <nav class="topnav">
@@ -39,6 +39,7 @@
           Download from quad over USB
         </button>
         <p class="hint" id="usbHint">Read only. Chrome or Edge on a computer.</p>
+        <button class="link-btn link-btn--small" id="restoreBtn" type="button">Undo a round or restore a backup</button>
         <div id="fileInfo" class="file-info" hidden></div>
         <div id="logPickerWrap" class="field" hidden>
           <label for="logPicker">Log in this file</label>
@@ -142,7 +143,7 @@
   </main>
 
   <footer class="footer">
-    <span>Avail Tune by Avail Media LLC. Free, runs entirely in your browser.</span>
+    <span>LazyTune by Avail Media LLC. Free, runs entirely in your browser.</span>
     <span>Recommendations are a starting point, not a guarantee. You are the pilot in command: check your quad before every flight.</span>
   </footer>
 
@@ -170,6 +171,18 @@
       <li>Erase the flash in Betaflight Configurator once you have the log. This app never erases anything.</li>
     </ol>
     <p>For Betaflight 2026.6 CHIRP logs: set blackbox debug mode to <code>CHIRP</code> and fly the chirp switch one axis at a time.</p>
+  </dialog>
+
+  <dialog id="dlg-apply" class="dialog dialog--wide">
+    <form method="dialog"><button class="dialog-close" aria-label="Close">&times;</button></form>
+    <h2>Write this round to the quad</h2>
+    <div id="applyBody"></div>
+  </dialog>
+
+  <dialog id="dlg-restore" class="dialog dialog--wide">
+    <form method="dialog"><button class="dialog-close" aria-label="Close">&times;</button></form>
+    <h2>Undo or restore</h2>
+    <div id="restoreBody"></div>
   </dialog>
 
   <dialog id="dlg-usb" class="dialog">

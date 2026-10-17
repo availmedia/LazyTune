@@ -1,5 +1,5 @@
 # FPV Tuning Rulebook v1
-Research foundation for the free Avail tuning web app. Betaflight 4.3 and newer.
+Research foundation for the free LazyTune web app (by Avail Media). Betaflight 4.3 and newer.
 
 Source weighting: Betaflight's own tuning notes and wiki (written by the devs and testers like ctzsnooze, UAV Tech/Mark Spatz, Brian White, SupaflyFPV) are treated as primary. Oscar Liang, Chris Rosser, Plasmatree PID-Analyzer are strong secondary. Generic SEO blog posts were read but NOT used for any numbers, because several conflict with the official docs.
 
