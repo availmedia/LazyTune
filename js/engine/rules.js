@@ -224,7 +224,8 @@ function filterRules(ctx) {
   const fastEnoughLog = ctx.analysis.fs >= MIN_FILTER_LOG_HZ;
   const quiet = L.gyroFilt === 'clean' && L.motor === 'clean' && L.dterm !== 'high' && ctx.motorTemp === 'cool' && !ctx.mechanicalSuspect;
   const cleanEnough = fastEnoughLog && quiet;
-  if (!fastEnoughLog) out.push(loggingRateRec(ctx, quiet));
+  const logRec = loggingRateRec(ctx, quiet, fastEnoughLog);
+  if (logRec) out.push(logRec);
 
   if (L.gyroFilt === 'high') {
     out.push(gyroFilterRec(ctx, -10, 'Add a bit more gyro filtering', 'The filtered gyro (what the PID loop actually sees) is noisy. More gyro filtering protects the motors while you sort out the noise source.'));
@@ -251,32 +252,52 @@ function filterRules(ctx) {
 export const MIN_FILTER_LOG_HZ = 1900;
 const SAMPLE_DIVISORS = [1, 2, 4, 8, 16]; // blackbox_sample_rate 1/1 .. 1/16 (settings.c, 4.3 to 2025.12)
 
-/** The slowest blackbox_sample_rate that still logs at about 2 kHz on this PID loop, or null. */
-export function targetSampleRate(pidRateHz) {
+// Whoop-size quads (size.fastLog): tiny high-KV motors can put noise near or above 1 kHz, past
+// what a 2 kHz log shows. They log as fast as the board allows, capped at about 4 kHz (shows
+// noise to 2 kHz) so small flash chips are not filled in seconds.
+export const MAX_FAST_LOG_HZ = 4200;
+const divisorOf = (rate) => Number(String(rate).split('/')[1]);
+const kHz = (hz) => `${(hz / 1000).toFixed(1).replace(/\.0$/, '')} kHz`;
+
+/**
+ * blackbox_sample_rate to use on this PID loop, or null if it cannot reach about 2 kHz.
+ * Normal: the slowest rate that still logs at about 2 kHz. fast: the fastest up to about 4 kHz.
+ */
+export function targetSampleRate(pidRateHz, { fast = false } = {}) {
   if (!pidRateHz) return null;
   const fits = SAMPLE_DIVISORS.filter((d) => pidRateHz / d >= MIN_FILTER_LOG_HZ);
-  return fits.length ? `1/${fits[fits.length - 1]}` : null;
+  if (!fits.length) return null;
+  if (!fast) return `1/${fits[fits.length - 1]}`;
+  return `1/${fits.find((d) => pidRateHz / d <= MAX_FAST_LOG_HZ) ?? fits[fits.length - 1]}`;
 }
 
-function loggingRateRec(ctx, quiet) {
+function loggingRateRec(ctx, quiet, fastEnoughLog) {
   const fs = Math.round(ctx.analysis.fs);
   const cfg = ctx.cfg;
-  const target = targetSampleRate(cfg.pidRateHz);
-  const lead = quiet
-    ? 'Noise looks low, so there may be room to cut filter delay.'
-    : 'Filter tuning needs a faster log.';
-  const base = `${lead} This log is ${fs} Hz, which only shows noise up to ${Math.round(fs / 2)} Hz, so filtering is never reduced from it.`;
-  if (target && cfg.blackboxSampleRate && target !== cfg.blackboxSampleRate) {
-    const newHz = Math.round(cfg.pidRateHz / Number(target.split('/')[1]));
+  const fast = !!ctx.size?.fastLog;
+  const target = targetSampleRate(cfg.pidRateHz, { fast });
+  // Only ever suggest logging faster than now, never slower.
+  const faster = target && cfg.blackboxSampleRate && divisorOf(target) < divisorOf(cfg.blackboxSampleRate);
+  if (fastEnoughLog && !(fast && faster)) return null;
+  const lead = fastEnoughLog
+    ? 'Whoop-size motors spin so fast that their noise can sit near or above 1 kHz.'
+    : quiet
+      ? 'Noise looks low, so there may be room to cut filter delay.'
+      : 'Filter tuning needs a faster log.';
+  const tail = fastEnoughLog ? 'A faster log shows all of it.' : 'so filtering is never reduced from it.';
+  const base = `${lead} This log is ${fs} Hz, which only shows noise up to ${Math.round(fs / 2)} Hz${fastEnoughLog ? '. ' : ', '}${tail}`;
+  if (faster) {
+    const newHz = Math.round(cfg.pidRateHz / divisorOf(target));
     return rec({
       category: 'filter',
       severity: 'info',
-      title: `Log at ${(newHz / 1000).toFixed(newHz % 1000 ? 1 : 0)} kHz for filter tuning`,
-      why: `${base} Your PID loop runs at ${(cfg.pidRateHz / 1000).toFixed(1).replace(/\.0$/, '')} kHz, so a blackbox sample rate of ${target} logs at ${newHz} Hz. This only changes the logging rate, not how the quad flies. The flash fills about ${Number(cfg.blackboxSampleRate.split('/')[1]) / Number(target.split('/')[1])}x faster, so download and erase between packs.`,
+      title: `Log at ${kHz(newHz)} for filter tuning`,
+      why: `${base}${fast && !fastEnoughLog ? ' Small high-KV motors can make noise near or above 1 kHz, so whoop sizes log as fast as the board allows, up to about 4 kHz.' : ''} Your PID loop runs at ${kHz(cfg.pidRateHz)}, so a blackbox sample rate of ${target} logs at ${newHz} Hz. This only changes the logging rate, not how the quad flies. The flash fills about ${divisorOf(cfg.blackboxSampleRate) / divisorOf(target)}x faster, so download and erase between packs.`,
       src: ['rulebook', 'oscarBlackbox'],
       changes: [{ name: 'blackbox_sample_rate', from: cfg.blackboxSampleRate, to: target, group: 'logging' }],
     });
   }
+  if (fastEnoughLog) return null;
   return rec({
     kind: 'advice',
     category: 'filter',

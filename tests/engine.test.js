@@ -1,6 +1,6 @@
 import { describe, it, expect } from './runner.js';
 import { readConfig } from '../js/blackbox/flightlog.js';
-import { buildRecommendations, buildContext, classifyStep } from '../js/engine/rules.js';
+import { buildRecommendations, buildContext, classifyStep, targetSampleRate } from '../js/engine/rules.js';
 import { validate, predictPids, isForbidden } from '../js/engine/validator.js';
 import { buildCli, buildUndoCli } from '../js/engine/cli.js';
 import { STEP_TARGETS } from '../js/engine/thresholds.js';
@@ -185,6 +185,28 @@ describe('Rule engine: filters', () => {
     const { recs } = run(makeLog(), an);
     expect.ok(!recs.some((r) => r.changes.some((c) => c.reducesFiltering)), 'no reductions');
     expect.ok(recs.some((r) => /2 kHz/.test(r.title)), 'advice to log at 2 kHz');
+  });
+
+  it('whoop sizes log as fast as the board allows (up to about 4 kHz); bigger quads stay at 2 kHz', () => {
+    // 8 kHz PID loop logging every 4th loop = 2 kHz
+    const log = makeLog({ looptime: '125', pid_process_denom: '1', 'P interval': '4' });
+    const logRec = (recs) => recs.find((r) => r.changes.some((c) => c.name === 'blackbox_sample_rate'));
+    for (const size of ['whoop65', 'whoop75', 'cine25']) {
+      const r = logRec(run(log, makeAnalysis(), { size }).recs);
+      expect.ok(r, `${size}: faster log offered`);
+      expect.equal(r.changes[0].from, '1/4');
+      expect.equal(r.changes[0].to, '1/2', '4 kHz, not 8 kHz');
+      expect.ok(/4 kHz/.test(r.title), r.title);
+    }
+    for (const size of ['5', '6', 'micro']) expect.ok(!logRec(run(log, makeAnalysis(), { size }).recs), `${size}: 2 kHz is enough`);
+    // Never suggests logging slower than now
+    const already = makeLog({ looptime: '125', pid_process_denom: '1', 'P interval': '1' });
+    expect.ok(!logRec(run(already, makeAnalysis(), { size: 'whoop65' }).recs), 'already at 8 kHz: left alone');
+    // Fast-size targets
+    expect.equal(targetSampleRate(8000, { fast: true }), '1/2');
+    expect.equal(targetSampleRate(4000, { fast: true }), '1/1');
+    expect.equal(targetSampleRate(3200, { fast: true }), '1/1');
+    expect.equal(targetSampleRate(1000, { fast: true }), null);
   });
 
   it('high D-term noise: adds D-term filtering, never removes it', () => {

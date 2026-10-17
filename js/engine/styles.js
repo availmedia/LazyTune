@@ -85,6 +85,7 @@ export const SIZES = {
     tpa: null,
     riseScale: 1.3,
     rpmNote: 'Whoop motors spin very fast, so RPM filter defaults are usually fine. Many 65 mm whoops are brushed and cannot use it at all.',
+    fastLog: true, // tiny high-KV motors: noise can sit near or above 1 kHz, so log faster than 2 kHz when the board can
     src: ['presetUavWhoop', 'presetAos65', 'presetKarateWhoop'],
   },
   whoop75: {
@@ -101,6 +102,7 @@ export const SIZES = {
     tpa: null,
     riseScale: 1.3,
     rpmNote: 'Whoop motors spin very fast, so RPM filter defaults are usually fine.',
+    fastLog: true,
     src: ['presetUavWhoop', 'presetKarateWhoop'],
   },
   cine25: {
@@ -116,6 +118,7 @@ export const SIZES = {
     vbatSag: [100, 100],
     tpa: null,
     riseScale: 1.4,
+    fastLog: true,
     src: ['presetUavCinewhoop', 'presetAosCine'],
   },
   cine35: {

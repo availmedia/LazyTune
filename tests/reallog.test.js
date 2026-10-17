@@ -96,6 +96,10 @@ describe('Real logs (logs/ folder)', () => {
     expect.equal(c.to, '1/2');
     expect.ok(/2 kHz/.test(r.title), r.title);
     expect.ok(validate(recs, ctx, [r.id]).result.get(r.id).status !== 'blocked', 'not blocked');
+    // Same 4 kHz loop picked as a whoop size: logs every loop (4 kHz)
+    const w = buildRecommendations(log, analyzeLog(log), { style: 'freestyle', size: 'whoop65', motorTemp: 'cool', linkRateHz: null }).recs
+      .flatMap((x) => x.changes).find((c) => c.name === 'blackbox_sample_rate');
+    expect.equal(w?.to, '1/1');
   });
 
   it('picks the slowest sample rate that still logs at 2 kHz', () => {
