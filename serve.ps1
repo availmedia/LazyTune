@@ -7,7 +7,13 @@ param([int]$Port = 8642)
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $listener = New-Object System.Net.HttpListener
 $listener.Prefixes.Add("http://localhost:$Port/")
-$listener.Start()
+try {
+  $listener.Start()
+} catch {
+  Write-Host "Port $Port is already in use. If Avail Tune is already running, just open http://localhost:$Port/"
+  Write-Host "Otherwise pick another port:  powershell -ExecutionPolicy Bypass -File serve.ps1 -Port 8650"
+  exit 1
+}
 Write-Host "Serving $root at http://localhost:$Port/"
 
 $types = @{

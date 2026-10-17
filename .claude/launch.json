@@ -4,8 +4,8 @@
     {
       "name": "avail-tune",
       "runtimeExecutable": "powershell",
-      "runtimeArgs": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "serve.ps1", "-Port", "8642"],
-      "port": 8642
+      "runtimeArgs": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "serve.ps1", "-Port", "8643"],
+      "port": 8643
     }
   ]
 }
