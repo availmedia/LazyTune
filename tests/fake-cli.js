@@ -102,7 +102,7 @@ function clone(c) {
 export class FakeCli {
   /**
    * overrides: { master: {name: value}, profile: {name: value} (active profile), rate: {...}, profiles: {1: {...}} }
-   * faults: { applyTouchesRates, refuseSet: name, unplugOnSet: name }
+   * faults: { applyTouchesRates, refuseSet: name, unplugOnSet: name, dropSaveReply, saveDoesNotStick }
    */
   constructor({ version = '4.5.1', board = 'GEPRCF722', manufacturer = 'GEPR', overrides = {}, faults = {} } = {}) {
     this.schema = settingSchema();
@@ -223,7 +223,7 @@ export class FakeCli {
       return { out: 'Applied simplified tuning.' };
     }
     if (line === 'save') {
-      this.saved = clone(this.ram);
+      if (!this.faults.saveDoesNotStick) this.saved = clone(this.ram);
       this.saves++;
       return { out: '# saving', reboot: 'save' };
     }

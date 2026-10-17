@@ -177,6 +177,7 @@ describe('UI smoke test', () => {
     cli.boot();
     cli.applySimplified();
     cli.saved = { ...cli.ram, master: new Map(cli.ram.master), profiles: cli.ram.profiles.map((p) => new Map(p)), rates: cli.ram.rates.map((r) => new Map(r)), other: [...cli.ram.other] };
+    cli.faults = { dropSaveReply: true }; // like the real F722: the reboot eats the "saving" reply
     const fake = new FakeFlightController({ cli });
     const ui = win.__availTune.applyUi;
     ui.setPortProvider(async () => fake, async () => fake);
@@ -199,6 +200,19 @@ describe('UI smoke test', () => {
     for (const c of changes) expect.equal(String(cli.get(c.name, cli.saved)).toUpperCase(), String(c.to).toUpperCase(), `${c.name} saved`);
     expect.ok(/Confirmed after the reboot/.test(dlg.textContent), 'verified after reboot');
     expect.ok(!fake.bootloaderTriggered);
+
+    // Writing the same round again (what happened on a real quad) says it is already there
+    dlg.close();
+    doc.getElementById('writeQuad').click();
+    dlg.querySelectorAll('[data-check]').forEach((cb) => {
+      cb.checked = true;
+      cb.dispatchEvent(new win.Event('change'));
+    });
+    dlg.querySelector('[data-act="write"]').click();
+    await until(() => dlg.querySelector('#applyResult .callout'), 40000);
+    expect.ok(/already on the quad/.test(dlg.textContent), `second write: ${dlg.querySelector('#applyResult')?.textContent}`);
+    expect.ok(!dlg.querySelector('.callout--error'), 'not shown as an error');
+    expect.equal(cli.saves, 1, 'no second save');
 
     // Undo from the result screen
     dlg.querySelector('[data-act="undo"]').click();

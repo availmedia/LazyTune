@@ -1,7 +1,7 @@
 // "Write to quad" and "Undo or restore" dialogs.
 
 import { FcConnection, serialSupported } from '../serial/fc.js';
-import { APPLY_STEPS, WriteAborted, applyRound, undoRound, fullRestore, verifyAfterReboot } from '../serial/writer.js';
+import { APPLY_STEPS, WriteAborted, applyRound, undoRound, fullRestore, checkSaved, findPreRoundBackup } from '../serial/writer.js';
 import { saveBackup, listBackups, getBackup, saveRound, listRounds, markRoundUndone, backupFilename } from '../serial/backups.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -76,7 +76,7 @@ export function initApply({ getContext, toast }) {
   };
 
   const failureHtml = (err, cliEntered) => `
-    <div class="callout callout--error"><b>${esc(err.message)}</b><br>${err.saved ? '' : cliEntered ? 'Nothing was saved. The quad rebooted with its old settings.' : 'Nothing on the quad was changed.'}</div>
+    <div class="callout callout--error"><b>${esc(err.message)}</b><br>${err.saved || err.step === 'save' ? '' : cliEntered ? 'Nothing was saved. The quad rebooted with its old settings.' : 'Nothing on the quad was changed.'}</div>
     ${err.details?.length ? `<ul class="detail-list">${err.details.slice(0, 20).map((d) => `<li>${esc(d)}</li>`).join('')}</ul>` : ''}`;
 
   // ---------------------------------------------------------------- apply
@@ -130,21 +130,35 @@ export function initApply({ getContext, toast }) {
         onBackup: storeBackup(config.craftName, 'before_tune'),
       });
       await fc.close();
-      const round = saveRound({ craft: config.craftName, board: res.backupIdentity.board, firmware: res.backupIdentity.version, changes, backupText: res.backupText, activeProfile: res.activeProfile });
-      // Confirm after the reboot.
+      // Confirm after the reboot. This is the real proof: on real boards the reboot often cuts
+      // USB before the "saving" reply gets out, so the reply alone is not trusted either way.
       setStep(body, 'verify', 'running');
-      let problems = [];
+      let check = null;
       try {
         await wait(reopenDelayMs);
-        problems = await verifyAfterReboot(async () => openConnection(await reopenProvider(port)), changes);
-        setStep(body, 'verify', problems.length ? 'failed' : 'done');
-      } catch (err) {
+        check = await checkSaved(async () => openConnection(await reopenProvider(port)), changes);
+        setStep(body, 'verify', check.state === 'saved' ? 'done' : 'failed');
+      } catch {
         setStep(body, 'verify', 'skipped');
-        problems = null;
       }
+      if (check?.state === 'not-saved') {
+        setStep(body, 'save', 'failed');
+        result.innerHTML = `
+          <div class="callout callout--error"><b>The quad rebooted with its old settings, so this round did not save.</b><br>Nothing on the quad changed. Try the write again.</div>
+          <div class="btn-row usb-actions"><button class="btn" data-act="close" type="button">Close</button></div>`;
+        return;
+      }
+      // Saved, partly saved, or not checkable: record it so "Undo this round" is always there.
+      const round = saveRound({ craft: config.craftName, board: res.backupIdentity.board, firmware: res.backupIdentity.version, changes, backupText: res.backupText, activeProfile: res.activeProfile });
+      const list = (items) => `<ul class="detail-list">${items.map((p) => `<li>${esc(p)}</li>`).join('')}</ul>`;
+      const expectList = list(changes.map((c) => `${c.name} = ${c.to}`));
+      let status;
+      if (check?.state === 'saved') status = '<div class="callout callout--ok"><b>Round written and saved.</b> Confirmed after the reboot.</div>';
+      else if (check) status = `<div class="callout callout--warn"><b>Saved, but after the reboot some values look different:</b>${list(check.problems)}Use "Undo this round" or check in Betaflight Configurator.</div>`;
+      else if (res.saveStatus === 'confirmed') status = `<div class="callout callout--ok"><b>Round written and saved.</b> The quad did not reconnect after rebooting, so open Betaflight Configurator once to confirm these values:${expectList}</div>`;
+      else status = `<div class="callout callout--warn"><b>Save sent. The quad rebooted before it could confirm, and it did not reconnect.</b> That almost always means it saved. Open Betaflight Configurator to check these values:${expectList}If they are there, you are good. If not, nothing changed and you can write again.</div>`;
       result.innerHTML = `
-        <div class="callout callout--ok"><b>Round written and saved.</b> ${problems === null ? 'The quad did not reconnect after rebooting, so open Betaflight Configurator once to confirm the values.' : problems.length ? '' : 'Confirmed after the reboot.'}</div>
-        ${problems?.length ? `<div class="callout callout--warn">After the reboot some values look different:<ul class="detail-list">${problems.map((p) => `<li>${esc(p)}</li>`).join('')}</ul>Use "Undo this round" or check in Betaflight Configurator.</div>` : ''}
+        ${status}
         <ol class="checklist" style="margin-top:12px">
           <li>Unplug, put the props on, fly one pack the same way as the log.</li>
           <li>Land and feel every motor right away. Too hot to hold means undo this round.</li>
@@ -158,7 +172,24 @@ export function initApply({ getContext, toast }) {
         if (li && li.className === 'running') li.className = 'failed';
       }
       const e = err instanceof WriteAborted ? err : new WriteAborted(err.message || String(err), {});
-      result.innerHTML = `${failureHtml(e, cliEntered)}<div class="btn-row usb-actions"><button class="btn" data-act="close" type="button">Close</button></div>`;
+      if (e.code === 'already-applied') {
+        // An earlier write saved without being recorded. Link it to the backup from before it,
+        // so "Undo this round" works. Undo still checks against that backup exactly before saving.
+        for (const id of ids) setStep(body, id, ['identify', 'cli', 'backup', 'precheck'].includes(id) ? 'done' : 'skipped');
+        const known = listRounds(config.craftName).find((r) => !r.undone && r.changes.length === changes.length && r.changes.every((c, i) => c.name === changes[i].name && String(c.to) === String(changes[i].to)));
+        const pre = known ? null : findPreRoundBackup(listBackups(config.craftName), { board: e.backupIdentity?.board, changes, activeProfile: e.activeProfile });
+        const round = known ?? (pre && saveRound({ craft: config.craftName, board: e.backupIdentity.board, firmware: e.backupIdentity.version, changes, backupText: pre.text, activeProfile: e.activeProfile, recovered: true }));
+        result.innerHTML = `
+          <div class="callout callout--ok"><b>This round is already on the quad.</b> An earlier write saved it, so nothing new was written and nothing changed.${round ? '' : ' To go back to before it, use "Undo or restore" and restore the backup from before that write.'}</div>
+          <ol class="checklist" style="margin-top:12px">
+            <li>Unplug, put the props on, fly one pack the same way as the log.</li>
+            <li>Land and feel every motor right away. Too hot to hold means undo this round.</li>
+            <li>Download the new log and tune the next round from it.</li>
+          </ol>
+          <div class="btn-row usb-actions">${round ? `<button class="btn" data-act="undo" data-round="${round.id}" type="button">Undo this round</button>` : ''}<button class="btn btn--primary" data-act="close" type="button">Done</button></div>`;
+      } else {
+        result.innerHTML = `${failureHtml(e, cliEntered)}<div class="btn-row usb-actions"><button class="btn" data-act="close" type="button">Close</button></div>`;
+      }
       try {
         await fc?.close();
       } catch {

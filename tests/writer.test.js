@@ -3,7 +3,7 @@ import { FakeFlightController } from './fake-fc.js';
 import { FakeCli } from './fake-cli.js';
 import { FcConnection } from '../js/serial/fc.js';
 import { isAllowedCliLine, parseDiff, compareDiffs, parseGet } from '../js/serial/cli.js';
-import { applyRound, undoRound, fullRestore, verifyAfterReboot, WriteAborted, backupIdentity } from '../js/serial/writer.js';
+import { applyRound, undoRound, fullRestore, verifyAfterReboot, checkSaved, findPreRoundBackup, WriteAborted, backupIdentity } from '../js/serial/writer.js';
 
 // A quad shaped like the real GEPRC log: sliders on, 4.5.1, craft Vapor-D6.
 const QUAD = {
@@ -193,6 +193,65 @@ describe('Writing a round to the quad (simulated)', () => {
     await fc.close();
     expect.equal(err.step, 'write');
     expect.equal(cli.saves, 0, 'nothing saved, the board keeps its old settings');
+  });
+
+  it('treats a save whose reply is lost in the reboot as saved, then proves it after reconnecting', async () => {
+    // What a real GEPRC F722 did: it saved and rebooted before "saving" reached the computer.
+    const { cli, fake } = makeQuad({ faults: { dropSaveReply: true } });
+    const fc = await connect(fake);
+    const res = await applyRound(fc, { changes: ROUND, expected: EXPECTED, dScheme: 'd_min' });
+    await fc.close();
+    expect.equal(res.saveStatus, 'unconfirmed');
+    expect.equal(cli.saves, 1);
+    expect.equal(cli.commands.slice(cli.commands.lastIndexOf('save') + 1).filter((c) => c === 'exit').length, 0, 'no exit after save');
+    const check = await checkSaved(async () => connect(fake), ROUND);
+    expect.equal(check.state, 'saved', check.problems.join(' | '));
+  });
+
+  it('says so when a save did not stick', async () => {
+    const { cli, fake } = makeQuad({ faults: { saveDoesNotStick: true } });
+    const fc = await connect(fake);
+    await applyRound(fc, { changes: ROUND, expected: EXPECTED, dScheme: 'd_min' });
+    await fc.close();
+    const check = await checkSaved(async () => connect(fake), ROUND);
+    expect.equal(check.state, 'not-saved');
+    expect.equal(savedValue(cli, 'simplified_d_gain'), '130');
+  });
+
+  it('recognises a round that is already on the quad, and links it to the backup from before it', async () => {
+    const { cli, fake } = makeQuad({ faults: { dropSaveReply: true } });
+    const backups = [];
+    const keep = (text) => backups.unshift({ reason: 'before_tune', text });
+    let fc = await connect(fake);
+    await applyRound(fc, { changes: ROUND, expected: EXPECTED, dScheme: 'd_min', onBackup: keep });
+    await fc.close();
+    // The pilot tries the same round again
+    fc = await connect(fake);
+    const err = await aborted(applyRound(fc, { changes: ROUND, expected: EXPECTED, dScheme: 'd_min', onBackup: keep }));
+    await fc.close();
+    expect.equal(err.code, 'already-applied');
+    expect.equal(err.step, 'precheck');
+    expect.equal(cli.saves, 1, 'no second save');
+    expect.equal(backups.length, 2);
+    const pre = findPreRoundBackup(backups, { board: err.backupIdentity.board, changes: ROUND, activeProfile: err.activeProfile });
+    expect.ok(pre === backups[1], 'picks the backup taken before the first write, not the newer one');
+    // And undo from it works
+    fc = await connect(fake);
+    await undoRound(fc, { round: { changes: ROUND, backupText: pre.text } });
+    await fc.close();
+    expect.equal(savedValue(cli, 'simplified_d_gain'), '130');
+    expect.equal(savedValue(cli, 'iterm_relax_cutoff'), '15');
+  });
+
+  it('still reports a real mismatch when only some values moved', async () => {
+    const { cli, fake } = makeQuad();
+    cli.setValue('simplified_d_gain', '135', cli.saved);
+    cli.boot();
+    const fc = await connect(fake);
+    const err = await aborted(applyRound(fc, { changes: ROUND, expected: EXPECTED, dScheme: 'd_min' }));
+    await fc.close();
+    expect.ok(err.code !== 'already-applied');
+    expect.ok(err.details.some((d) => /simplified_d_gain is 135/.test(d)));
   });
 });
 

@@ -194,17 +194,28 @@ export class CliSession {
     return m[1];
   }
 
-  /** Saves and reboots. The connection is gone afterwards. */
-  async save() {
+  /**
+   * Saves and reboots. The connection is gone afterwards.
+   * Returns 'confirmed' when the "saving" reply arrived, or 'unconfirmed' when the port dropped
+   * (or went quiet) first. On real boards the reboot often cuts USB before that reply gets out,
+   * so 'unconfirmed' usually still means saved: the caller must reconnect and read the values.
+   * Throws only if "save" could not be sent at all.
+   */
+  async save({ timeoutMs = 15000 } = {}) {
     const fc = this.fc;
     fc.text = '';
     this.log.push('save');
-    await fc.writeRaw(new TextEncoder().encode('save\n'));
-    await fc.waitForText(() => /saving/i.test(fc.text), 5000).catch((err) => {
-      // The port can drop the instant the board reboots; that still means it saved if we saw it.
-      if (!/saving/i.test(fc.text)) throw new CliError(`Save was not confirmed (${err.message}). Check the settings in Betaflight Configurator.`, 'save');
+    this.active = false; // never follow a sent "save" with "exit"
+    await fc.writeRaw(new TextEncoder().encode('save\n')).catch((err) => {
+      throw new CliError(`Could not send "save" (${err.message}). Nothing was saved.`, 'save');
     });
-    this.active = false;
+    const said = () => /saving|rebooting/i.test(fc.text);
+    try {
+      await fc.waitForText(said, timeoutMs);
+    } catch {
+      /* port dropped or no reply: decided below */
+    }
+    return said() ? 'confirmed' : 'unconfirmed';
   }
 
   /** Leaves without saving. The board reboots and every unsaved change is thrown away. */

@@ -126,7 +126,9 @@ export class FakeFlightController {
           this.unplug();
           return;
         }
-        if (res.out) this.sendText(`${res.out.replace(/\r?\n/g, '\r\n')}\r\n`);
+        // Real boards often reboot before the "saving" reply leaves USB.
+        const lostReply = res.reboot === 'save' && this.cli.faults.dropSaveReply;
+        if (res.out && !lostReply) this.sendText(`${res.out.replace(/\r?\n/g, '\r\n')}\r\n`);
         if (res.reboot) {
           this.reboot();
           return;

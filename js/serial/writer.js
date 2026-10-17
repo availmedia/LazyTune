@@ -34,11 +34,12 @@ export const APPLY_STEPS = [
 ];
 
 export class WriteAborted extends Error {
-  constructor(message, { step, saved = false, details = [] } = {}) {
+  constructor(message, { step, saved = false, details = [], code = '' } = {}) {
     super(message);
     this.step = step;
     this.saved = saved;
     this.details = details;
+    this.code = code;
   }
 }
 
@@ -72,6 +73,35 @@ export function unexpectedChanges(cmp, allowedNames, activeProfile) {
   }
   for (const o of cmp.otherChanges) bad.push(`${o.change}: ${o.line.replace('|', ': ')}`);
   return bad;
+}
+
+/**
+ * For a round that is already on the quad (an earlier write saved but was not recorded):
+ * finds the newest stored backup that still shows the quad as it was before that round.
+ * It must be the same board, must not hold any of the new values, and must show at least one
+ * of the old values. Undo still checks the result against this backup exactly before saving.
+ */
+export function findPreRoundBackup(backups, { board, changes, activeProfile }) {
+  const sections = ['master', `profile ${activeProfile}`];
+  for (const b of backups) {
+    if (b.reason !== 'before_tune') continue;
+    const id = backupIdentity(b.text);
+    if (board && id.board && id.board !== board) continue;
+    const sets = parseDiff(b.text).sets;
+    let oldSeen = 0;
+    let newSeen = false;
+    for (const c of changes) {
+      if (norm(c.from) === norm(c.to)) continue;
+      for (const s of sections) {
+        const v = sets.get(`${s}|${c.name}`);
+        if (v === undefined) continue;
+        if (norm(v) === norm(c.from)) oldSeen++;
+        else newSeen = true;
+      }
+    }
+    if (oldSeen && !newSeen) return b;
+  }
+  return null;
 }
 
 function pctChange(a, b) {
@@ -143,9 +173,17 @@ export async function applyRound(fc, { changes, expected, dScheme = 'none', onSt
     step = 'precheck';
     onStep(step, 'running');
     const mismatches = [];
+    let alreadyThere = 0;
     for (const c of changes) {
       const now = await cli.get(c.name);
+      if (norm(now) === norm(c.to)) alreadyThere++;
       if (norm(now) !== norm(c.from)) mismatches.push(`${c.name} is ${now} on the quad but ${c.from} in the log`);
+    }
+    if (mismatches.length && alreadyThere === changes.length) {
+      await cli.exitWithoutSaving();
+      const err = new WriteAborted('This round is already on the quad. An earlier write saved it, so there is nothing new to write. Fly a pack and tune the next round from a new log.', { step, code: 'already-applied' });
+      Object.assign(err, { backupIdentity: id, activeProfile });
+      throw err;
     }
     if (mismatches.length) {
       await fail('The quad\'s settings changed since this log was recorded, so these recommendations no longer fit. Fly a new log and tune from that.', mismatches);
@@ -199,9 +237,9 @@ export async function applyRound(fc, { changes, expected, dScheme = 'none', onSt
     // 8. Save
     step = 'save';
     onStep(step, 'running');
-    await cli.save();
+    const saveStatus = await cli.save();
     onStep(step, 'done');
-    return { backupText, backupIdentity: id, activeProfile, pidsBefore, pidsAfter, diffChanges: cmp.changes, transcript: cli.log };
+    return { backupText, backupIdentity: id, activeProfile, pidsBefore, pidsAfter, diffChanges: cmp.changes, saveStatus, transcript: cli.log };
   } catch (err) {
     if (err instanceof WriteAborted) throw err;
     await cli.exitWithoutSaving();
@@ -214,16 +252,27 @@ export async function applyRound(fc, { changes, expected, dScheme = 'none', onSt
  * Leaves with "exit" (another reboot, nothing changed). Returns a list of problems (empty = good).
  */
 export async function verifyAfterReboot(openFc, changes) {
+  return (await checkSaved(openFc, changes)).problems;
+}
+
+/**
+ * Like verifyAfterReboot, but also says what the quad holds now:
+ * 'saved' (every new value), 'not-saved' (every old value) or 'mixed'.
+ */
+export async function checkSaved(openFc, changes) {
   const fc = await openFc();
   const cli = new CliSession(fc, { mode: 'tune' });
   try {
     await cli.enter();
     const problems = [];
+    let old = 0;
     for (const c of changes) {
       const now = await cli.get(c.name);
       if (norm(now) !== norm(c.to)) problems.push(`${c.name} is ${now} after reboot, expected ${c.to}`);
+      if (norm(now) === norm(c.from) && norm(c.from) !== norm(c.to)) old++;
     }
-    return problems;
+    const state = !problems.length ? 'saved' : old === changes.length ? 'not-saved' : 'mixed';
+    return { state, problems };
   } finally {
     await cli.exitWithoutSaving();
     await fc.close();
