@@ -276,7 +276,7 @@ export class LineChart extends BaseChart {
     const markers = (this.opts.markers || []).filter((m) => m.x >= this.xRange[0] && m.x <= this.xRange[1]).sort((a, b) => a.x - b.x);
     for (const m of markers) {
       const x = Math.round(this.xToPx(m.x)) + 0.5;
-      const color = m.color || css('--accent', '#d9ff2e');
+      const color = m.color || css('--accent', '#d4ff00');
       ctx.strokeStyle = color;
       ctx.setLineDash([3, 3]);
       ctx.beginPath();

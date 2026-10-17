@@ -1,6 +1,6 @@
 :root {
   color-scheme: dark;
-  /* Avail Media: black and chartreuse yellow. --accent is the one brand colour to change. */
+  /* Avail Media: black and lime (#D4FF00, sampled from the avail.media logo). --accent is the one brand colour to change. */
   --bg: #050505;
   --surface: rgba(255, 255, 255, 0.045);
   --surface-2: rgba(255, 255, 255, 0.065);
@@ -11,11 +11,11 @@
   --text: #f3f4ee;
   --text-2: #c5c8bd;
   --muted: #8e9286;
-  --accent: #d9ff2e;
-  --accent-2: #f1ff9c;
+  --accent: #d4ff00;
+  --accent-2: #efff9e;
   --accent-ink: #0b0d00;
-  --accent-soft: rgba(217, 255, 46, 0.12);
-  --accent-line: rgba(217, 255, 46, 0.42);
+  --accent-soft: rgba(212, 255, 0, 0.12);
+  --accent-line: rgba(212, 255, 0, 0.42);
   /* Liquid glass */
   --glass-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.075), rgba(255, 255, 255, 0.03));
   --glass-blur: blur(22px) saturate(160%);
@@ -204,7 +204,7 @@ select:hover { border-color: var(--border-strong); }
 .loading { padding: 48px 8px; max-width: 520px; margin: 0 auto; }
 .loading-label { color: var(--text-2); margin-bottom: 10px; font-size: 13px; }
 .progress { height: 6px; background: var(--surface-2); border-radius: 999px; overflow: hidden; border: 1px solid var(--border); }
-.progress-bar { height: 100%; width: 0%; background: linear-gradient(90deg, var(--accent), var(--accent-2)); box-shadow: 0 0 12px rgba(217, 255, 46, 0.45); transition: width 0.15s; }
+.progress-bar { height: 100%; width: 0%; background: linear-gradient(90deg, var(--accent), var(--accent-2)); box-shadow: 0 0 12px rgba(212, 255, 0, 0.45); transition: width 0.15s; }
 
 /* ------------------------------------------------------------ callouts */
 .callout { border-radius: var(--radius); padding: 12px 14px; border: 1px solid; font-size: 13.5px; }
@@ -275,7 +275,7 @@ select:hover { border-color: var(--border-strong); }
   padding: 14px 16px;
   transition: border-color 0.15s, opacity 0.15s;
 }
-.rec.is-on { border-color: var(--accent-line); box-shadow: var(--glass-edge), 0 0 0 1px rgba(217, 255, 46, 0.12), 0 12px 32px rgba(0, 0, 0, 0.45); }
+.rec.is-on { border-color: var(--accent-line); box-shadow: var(--glass-edge), 0 0 0 1px rgba(212, 255, 0, 0.12), 0 12px 32px rgba(0, 0, 0, 0.45); }
 .rec.is-blocked { opacity: 0.72; }
 .rec-head { display: flex; gap: 12px; align-items: flex-start; }
 .rec-head h4 { font-size: 14.5px; font-weight: 600; }
@@ -330,7 +330,7 @@ textarea.cli {
 .btn:hover { background: var(--surface-3); }
 .btn:disabled { opacity: 0.5; cursor: not-allowed; }
 .btn--primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
-.btn--primary:hover { filter: brightness(1.06); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6), 0 8px 26px rgba(217, 255, 46, 0.35); }
+.btn--primary:hover { filter: brightness(1.06); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6), 0 8px 26px rgba(212, 255, 0, 0.35); }
 .btn--sm { padding: 5px 10px; font-size: 12px; }
 
 .pid-table { width: 100%; border-collapse: collapse; font-size: 13px; }
@@ -465,9 +465,9 @@ body::before {
   z-index: -1;
   pointer-events: none;
   background:
-    radial-gradient(60vw 50vh at 8% -6%, rgba(217, 255, 46, 0.13), transparent 70%),
+    radial-gradient(60vw 50vh at 8% -6%, rgba(212, 255, 0, 0.13), transparent 70%),
     radial-gradient(45vw 45vh at 100% 18%, rgba(255, 255, 255, 0.06), transparent 70%),
-    radial-gradient(55vw 55vh at 70% 110%, rgba(217, 255, 46, 0.07), transparent 70%),
+    radial-gradient(55vw 55vh at 70% 110%, rgba(212, 255, 0, 0.07), transparent 70%),
     radial-gradient(40vw 40vh at 30% 70%, rgba(120, 140, 40, 0.06), transparent 70%),
     #050505;
 }
@@ -490,7 +490,7 @@ body { background: #050505; }
   box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.03);
 }
 .brand-name { letter-spacing: 0.3px; }
-.brand svg { filter: drop-shadow(0 0 6px rgba(217, 255, 46, 0.35)); }
+.brand svg { filter: drop-shadow(0 0 6px rgba(212, 255, 0, 0.35)); }
 .dialog { background: linear-gradient(180deg, rgba(30, 31, 27, 0.78), rgba(14, 15, 12, 0.82)); border-radius: 24px; }
 
 /* Pill buttons */
@@ -507,8 +507,8 @@ body { background: #050505; }
 .btn--primary {
   color: var(--accent-ink);
   border-color: rgba(240, 255, 170, 0.8);
-  background: linear-gradient(180deg, #ecff7a, var(--accent) 55%, #c4ea12);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 6px 22px rgba(217, 255, 46, 0.22);
+  background: linear-gradient(180deg, #e6ff66, var(--accent) 55%, #a8cc00);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 6px 22px rgba(212, 255, 0, 0.22);
 }
 .btn--primary:disabled { filter: saturate(0.4); box-shadow: none; }
 .link-btn { border-radius: 999px; }
@@ -519,8 +519,8 @@ body { background: #050505; }
 .tabs button { border-radius: 999px; border-bottom: 0; margin: 0; padding: 8px 15px; }
 .tabs button[aria-selected="true"] {
   color: var(--accent-ink);
-  background: linear-gradient(180deg, #ecff7a, var(--accent));
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 4px 14px rgba(217, 255, 46, 0.2);
+  background: linear-gradient(180deg, #e6ff66, var(--accent));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 4px 14px rgba(212, 255, 0, 0.2);
   font-weight: 600;
 }
 
@@ -536,12 +536,12 @@ body { background: #050505; }
 select, .search { background-color: rgba(0, 0, 0, 0.35); border-color: var(--border-strong); border-radius: 12px; }
 select option, select optgroup { background: var(--solid); color: var(--text); }
 .dropzone { border-color: rgba(255, 255, 255, 0.2); border-radius: 18px; background: rgba(255, 255, 255, 0.025); }
-.dropzone:hover, .dropzone.drag { border-color: var(--accent); background: var(--accent-soft); box-shadow: 0 0 0 4px rgba(217, 255, 46, 0.06); }
+.dropzone:hover, .dropzone.drag { border-color: var(--accent); background: var(--accent-soft); box-shadow: 0 0 0 4px rgba(212, 255, 0, 0.06); }
 .dropzone svg { color: var(--accent); }
 
 /* Accents */
-.step-num, .empty-steps b { color: var(--accent-ink); background: linear-gradient(180deg, #ecff7a, var(--accent)); box-shadow: 0 0 10px rgba(217, 255, 46, 0.35); }
-.empty-card h1 .accent { color: var(--accent); text-shadow: 0 0 24px rgba(217, 255, 46, 0.35); }
+.step-num, .empty-steps b { color: var(--accent-ink); background: linear-gradient(180deg, #e6ff66, var(--accent)); box-shadow: 0 0 10px rgba(212, 255, 0, 0.35); }
+.empty-card h1 .accent { color: var(--accent); text-shadow: 0 0 24px rgba(212, 255, 0, 0.35); }
 .changes .to { color: var(--accent); }
 textarea.cli { border-radius: 14px; border-color: var(--border-strong); }
 .callout { border-radius: 16px; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }

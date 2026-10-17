@@ -6,7 +6,7 @@
 
 Add-Type -AssemblyName System.Drawing
 $dir = Split-Path -Parent $MyInvocation.MyCommand.Path
-$accent = [System.Drawing.Color]::FromArgb(255, 0xD9, 0xFF, 0x2E)
+$accent = [System.Drawing.Color]::FromArgb(255, 0xD4, 0xFF, 0x00)  # #D4FF00, sampled from the avail.media logo
 
 # Cubic Bezier segments in a 32 x 32 design box: start, control 1, control 2, end.
 $segments = @(
@@ -75,19 +75,27 @@ Draw 192 'icon-192.png' $false
 Draw 512 'icon-512.png' $false
 Draw 512 'icon-maskable-512.png' $true
 Draw 180 'apple-touch-icon.png' $true
-Draw 256 'icon-256.png' $false
-
-# ICO with an embedded 256 px PNG (Windows Vista and later) for the desktop shortcut.
-$png = [IO.File]::ReadAllBytes((Join-Path $dir 'icon-256.png'))
+# Multi-size ICO (PNG entries, Windows Vista and later) for the desktop shortcut, so Windows
+# never has to shrink the 256 px image for the desktop, taskbar or Start menu.
+$icoSizes = @(16, 24, 32, 48, 64, 128, 256)
+$pngs = foreach ($n in $icoSizes) {
+  Draw $n "ico-$n.png" $false
+  , [IO.File]::ReadAllBytes((Join-Path $dir "ico-$n.png"))
+  Remove-Item (Join-Path $dir "ico-$n.png")
+}
 $ms = New-Object IO.MemoryStream
 $w = New-Object IO.BinaryWriter $ms
-$w.Write([UInt16]0); $w.Write([UInt16]1); $w.Write([UInt16]1)
-$w.Write([byte]0); $w.Write([byte]0); $w.Write([byte]0); $w.Write([byte]0)
-$w.Write([UInt16]1); $w.Write([UInt16]32); $w.Write([UInt32]$png.Length); $w.Write([UInt32]22)
-$w.Write($png)
+$w.Write([UInt16]0); $w.Write([UInt16]1); $w.Write([UInt16]$icoSizes.Count)
+$offset = 6 + 16 * $icoSizes.Count
+for ($i = 0; $i -lt $icoSizes.Count; $i++) {
+  $n = $icoSizes[$i] % 256   # 0 means 256
+  $w.Write([byte]$n); $w.Write([byte]$n); $w.Write([byte]0); $w.Write([byte]0)
+  $w.Write([UInt16]1); $w.Write([UInt16]32); $w.Write([UInt32]$pngs[$i].Length); $w.Write([UInt32]$offset)
+  $offset += $pngs[$i].Length
+}
+foreach ($p in $pngs) { $w.Write($p) }
 $w.Flush()
 [IO.File]::WriteAllBytes((Join-Path $dir 'lazytune.ico'), $ms.ToArray())
-Remove-Item (Join-Path $dir 'icon-256.png')
 
 # Same curves as an SVG path, for the page logo.
 $d = 'M{0} {1}' -f $segments[0][0], $segments[0][1]

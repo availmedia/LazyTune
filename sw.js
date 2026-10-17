@@ -4,7 +4,7 @@
 // when offline, or the local server is not running, the cached copy is used.
 // Test pages and logs are never cached.
 
-const VERSION = 'lazytune-v2';
+const VERSION = 'lazytune-v3';
 
 // Keep in sync with the app's files (a test checks every entry loads).
 const APP_FILES = [
