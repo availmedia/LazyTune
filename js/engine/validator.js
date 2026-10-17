@@ -51,6 +51,8 @@ export const ALLOWED = {
   thrust_linear: [0, 150],
   dyn_idle_min_rpm: [0, 200],
   vbat_sag_compensation: [0, 150],
+  // Logging only, does not change how the quad flies (master setting, settings.c 4.3 to 2025.12).
+  blackbox_sample_rate: ['1/1', '1/2', '1/4', '1/8', '1/16'],
 };
 
 // Belt and braces: even if a rule had a bug, these never get through.

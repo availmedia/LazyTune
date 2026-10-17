@@ -77,6 +77,10 @@ export function readConfig(headers) {
   const looptimeUs = int(headers.looptime);
   const pidDenom = int(headers.pid_process_denom) ?? 1;
   const pidRateHz = looptimeUs ? Math.round(1e6 / (looptimeUs * pidDenom)) : undefined;
+  // 4.3+ writes "P interval" as 1 << blackbox_sample_rate (blackbox.c), so 4 means "1/4".
+  // Older "num/denom" headers are not mapped.
+  const pInterval = /^\d+$/.test(String(headers['P interval'] ?? '').trim()) ? int(headers['P interval']) : undefined;
+  const blackboxSampleRate = [1, 2, 4, 8, 16].includes(pInterval) ? `1/${pInterval}` : undefined;
 
   const gyroLpf1Dyn = csv(pick(headers, 'gyro_lpf1_dyn_hz', 'gyro_lowpass_dyn_hz')?.value);
   const dtermLpf1Dyn = csv(pick(headers, 'dterm_lpf1_dyn_hz', 'dterm_lowpass_dyn_hz')?.value);
@@ -132,6 +136,7 @@ export function readConfig(headers) {
     logStart: headers['Log start datetime'] || '',
     looptimeUs,
     pidRateHz,
+    blackboxSampleRate,
     axes,
     dScheme,
     simplified,

@@ -4,6 +4,8 @@ import { describe, it, expect } from './runner.js';
 import { findLogs, buildFlightLog, snapRxRate } from '../js/blackbox/flightlog.js';
 import { decodeLog } from '../js/blackbox/decoder.js';
 import { analyzeLog } from '../js/analysis/analyze.js';
+import { buildRecommendations, targetSampleRate } from '../js/engine/rules.js';
+import { validate } from '../js/engine/validator.js';
 
 async function load(name) {
   try {
@@ -75,6 +77,35 @@ describe('Real logs (logs/ folder)', () => {
       expect.between(g.metrics.overshootPct, 0, 40);
       expect.between(g.metrics.riseMs, 5, 80);
     }
+  });
+
+  it('GEPRC F722: offers to switch logging from 1 kHz to 2 kHz, and the change passes the validator', async () => {
+    const buf = await load('real1.BBL');
+    if (!buf) return console.log('logs/real1.BBL not present, skipped');
+    const log = buildFlightLog(buf, findLogs(buf)[7]);
+    // Header: looptime 125 (8 kHz gyro), pid_process_denom 2, P interval 4 -> 4 kHz PID, 1 kHz log
+    expect.equal(log.config.pidRateHz, 4000);
+    expect.equal(log.config.blackboxSampleRate, '1/4');
+    const { ctx, recs } = buildRecommendations(log, analyzeLog(log), { style: 'freestyle', size: '6', motorTemp: 'cool', linkRateHz: null });
+    const r = recs.find((x) => x.changes.some((c) => c.name === 'blackbox_sample_rate'));
+    expect.ok(r, 'logging rate change offered');
+    expect.equal(r.kind, 'change');
+    expect.ok(r.defaultOn);
+    const c = r.changes[0];
+    expect.equal(c.from, '1/4');
+    expect.equal(c.to, '1/2');
+    expect.ok(/2 kHz/.test(r.title), r.title);
+    expect.ok(validate(recs, ctx, [r.id]).result.get(r.id).status !== 'blocked', 'not blocked');
+  });
+
+  it('picks the slowest sample rate that still logs at 2 kHz', () => {
+    expect.equal(targetSampleRate(8000), '1/4');
+    expect.equal(targetSampleRate(4000), '1/2');
+    expect.equal(targetSampleRate(3200), '1/1', 'BMI270 at 3.2 kHz logs every loop');
+    expect.equal(targetSampleRate(6400), '1/2');
+    expect.equal(targetSampleRate(2000), '1/1');
+    expect.equal(targetSampleRate(1000), null, 'a 1 kHz loop cannot log at 2 kHz');
+    expect.equal(targetSampleRate(undefined), null);
   });
 
   it('link rate snapping', () => {

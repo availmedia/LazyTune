@@ -40,6 +40,7 @@ export function isAllowedCliLine(line, mode = 'tune') {
   if (l === 'diff all' || l === 'profile' || l === 'rateprofile' || l === 'version' || l === 'simplified_tuning apply' || l === 'save' || l === 'exit') return true;
   let m = /^get ([a-z0-9_]+)$/.exec(l);
   if (m) return true;
+  if (mode === 'tune' && /^set blackbox_sample_rate = 1\/(1|2|4|8|16)$/.test(l)) return true; // only setting with a "/" value
   m = /^set ([a-z0-9_]+) = ([A-Za-z0-9_.,\- ]+)$/.exec(l);
   if (m && mode === 'tune') return Object.prototype.hasOwnProperty.call(ALLOWED, m[1]);
   if (mode === 'restore') {

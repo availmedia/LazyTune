@@ -221,18 +221,10 @@ function filterRules(ctx) {
   const L = ctx.levels;
   // Rulebook section 3: log at 2 kHz for filter tuning. A slower log cannot see the noise a
   // filter reduction would let through, so reductions need at least ~2 kHz.
-  const fastEnoughLog = ctx.analysis.fs >= 1900;
-  const cleanEnough = fastEnoughLog && L.gyroFilt === 'clean' && L.motor === 'clean' && L.dterm !== 'high' && ctx.motorTemp === 'cool' && !ctx.mechanicalSuspect;
-  if (!fastEnoughLog && L.gyroFilt === 'clean' && L.motor === 'clean' && L.dterm !== 'high' && ctx.motorTemp === 'cool' && !ctx.mechanicalSuspect) {
-    out.push(rec({
-      kind: 'advice',
-      category: 'filter',
-      severity: 'info',
-      title: 'Log at 2 kHz to tune filters',
-      why: `Noise looks low, so there may be room to cut filter delay. But this log is ${Math.round(ctx.analysis.fs)} Hz, which only shows noise up to ${Math.round(ctx.analysis.fs / 2)} Hz, so filtering is not reduced from it. Set the blackbox rate to 2 kHz and fly another pack.`,
-      src: ['rulebook', 'oscarBlackbox'],
-    }));
-  }
+  const fastEnoughLog = ctx.analysis.fs >= MIN_FILTER_LOG_HZ;
+  const quiet = L.gyroFilt === 'clean' && L.motor === 'clean' && L.dterm !== 'high' && ctx.motorTemp === 'cool' && !ctx.mechanicalSuspect;
+  const cleanEnough = fastEnoughLog && quiet;
+  if (!fastEnoughLog) out.push(loggingRateRec(ctx, quiet));
 
   if (L.gyroFilt === 'high') {
     out.push(gyroFilterRec(ctx, -10, 'Add a bit more gyro filtering', 'The filtered gyro (what the PID loop actually sees) is noisy. More gyro filtering protects the motors while you sort out the noise source.'));
@@ -253,6 +245,48 @@ function filterRules(ctx) {
   }
 
   return out.filter(Boolean);
+}
+
+// Rulebook section 3: 2 kHz logging for filter tuning. Filter reductions need a log this fast.
+export const MIN_FILTER_LOG_HZ = 1900;
+const SAMPLE_DIVISORS = [1, 2, 4, 8, 16]; // blackbox_sample_rate 1/1 .. 1/16 (settings.c, 4.3 to 2025.12)
+
+/** The slowest blackbox_sample_rate that still logs at about 2 kHz on this PID loop, or null. */
+export function targetSampleRate(pidRateHz) {
+  if (!pidRateHz) return null;
+  const fits = SAMPLE_DIVISORS.filter((d) => pidRateHz / d >= MIN_FILTER_LOG_HZ);
+  return fits.length ? `1/${fits[fits.length - 1]}` : null;
+}
+
+function loggingRateRec(ctx, quiet) {
+  const fs = Math.round(ctx.analysis.fs);
+  const cfg = ctx.cfg;
+  const target = targetSampleRate(cfg.pidRateHz);
+  const lead = quiet
+    ? 'Noise looks low, so there may be room to cut filter delay.'
+    : 'Filter tuning needs a faster log.';
+  const base = `${lead} This log is ${fs} Hz, which only shows noise up to ${Math.round(fs / 2)} Hz, so filtering is never reduced from it.`;
+  if (target && cfg.blackboxSampleRate && target !== cfg.blackboxSampleRate) {
+    const newHz = Math.round(cfg.pidRateHz / Number(target.split('/')[1]));
+    return rec({
+      category: 'filter',
+      severity: 'info',
+      title: `Log at ${(newHz / 1000).toFixed(newHz % 1000 ? 1 : 0)} kHz for filter tuning`,
+      why: `${base} Your PID loop runs at ${(cfg.pidRateHz / 1000).toFixed(1).replace(/\.0$/, '')} kHz, so a blackbox sample rate of ${target} logs at ${newHz} Hz. This only changes the logging rate, not how the quad flies. The flash fills about ${Number(cfg.blackboxSampleRate.split('/')[1]) / Number(target.split('/')[1])}x faster, so download and erase between packs.`,
+      src: ['rulebook', 'oscarBlackbox'],
+      changes: [{ name: 'blackbox_sample_rate', from: cfg.blackboxSampleRate, to: target, group: 'logging' }],
+    });
+  }
+  return rec({
+    kind: 'advice',
+    category: 'filter',
+    severity: 'info',
+    title: 'Log at 2 kHz to tune filters',
+    why: target
+      ? `${base} Set the blackbox logging rate to 2 kHz in the Blackbox tab and fly another pack.`
+      : `${base} Your PID loop${cfg.pidRateHz ? ` runs at ${cfg.pidRateHz} Hz, which` : ''} cannot log at 2 kHz, so filter reductions stay off for this quad.`,
+    src: ['rulebook', 'oscarBlackbox'],
+  });
 }
 
 function gyroFilterRec(ctx, delta, title, why, reduces = false) {

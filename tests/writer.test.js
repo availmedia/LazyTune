@@ -208,6 +208,18 @@ describe('Writing a round to the quad (simulated)', () => {
     expect.equal(check.state, 'saved', check.problems.join(' | '));
   });
 
+  it('can switch the logging rate along with a round, touching nothing else', async () => {
+    const { cli, fake } = makeQuad();
+    const round = [...ROUND, { name: 'blackbox_sample_rate', from: '1/4', to: '1/2' }];
+    const fc = await connect(fake);
+    await applyRound(fc, { changes: round, expected: EXPECTED, dScheme: 'd_min' });
+    await fc.close();
+    expect.equal(savedValue(cli, 'blackbox_sample_rate'), '1/2');
+    expect.equal(savedValue(cli, 'simplified_d_gain'), '135');
+    for (const ok of ['set blackbox_sample_rate = 1/2', 'set blackbox_sample_rate = 1/16']) expect.ok(isAllowedCliLine(ok), ok);
+    for (const bad of ['set blackbox_sample_rate = 1/3', 'set roll_rc_rate = 1/2', 'set blackbox_sample_rate = 1/2; save']) expect.ok(!isAllowedCliLine(bad), bad);
+  });
+
   it('says so when a save did not stick', async () => {
     const { cli, fake } = makeQuad({ faults: { saveDoesNotStick: true } });
     const fc = await connect(fake);

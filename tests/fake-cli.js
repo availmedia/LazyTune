@@ -63,6 +63,7 @@ export function settingSchema() {
     failsafe_delay: [MASTER, '15'],
     serialrx_provider: [MASTER, 'CRSF'],
     name: [MASTER, '-'],
+    blackbox_sample_rate: [MASTER, '1/4'],
   });
   return s;
 }
@@ -74,6 +75,7 @@ const LOOKUPS = {
   simplified_gyro_filter: ['OFF', 'ON'],
   rates_type: ['BETAFLIGHT', 'RACEFLIGHT', 'KISS', 'ACTUAL', 'QUICK'],
   serialrx_provider: ['SBUS', 'CRSF', 'GHST'],
+  blackbox_sample_rate: ['1/1', '1/2', '1/4', '1/8', '1/16'],
 };
 
 const DEFAULT_OTHER = ['feature -AIRMODE', 'serial 0 64 115200 57600 0 115200', 'aux 0 0 0 1700 2100 0 0', 'aux 1 1 1 900 1300 0 0'];
