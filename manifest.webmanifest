@@ -1,0 +1,22 @@
+{
+  "name": "LazyTune",
+  "short_name": "LazyTune",
+  "description": "Free Betaflight PID and filter tuner. Blackbox analysis, safe capped recommendations, and USB write with backup and undo.",
+  "start_url": "./",
+  "scope": "./",
+  "id": "./",
+  "display": "standalone",
+  "background_color": "#050505",
+  "theme_color": "#050505",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "file_handlers": [
+    {
+      "action": "./",
+      "accept": { "application/octet-stream": [".bbl", ".bfl"] }
+    }
+  ]
+}

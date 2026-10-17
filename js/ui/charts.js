@@ -102,8 +102,8 @@ class BaseChart {
 
   drawAxes() {
     const { ctx } = this;
-    const grid = css('--chart-grid', '#1f2630');
-    const text = css('--muted', '#8b95a7');
+    const grid = css('--chart-grid', 'rgba(255,255,255,0.065)');
+    const text = css('--muted', '#8e9286');
     ctx.font = '11px ui-sans-serif, system-ui, "Segoe UI", sans-serif';
     ctx.fillStyle = text;
     ctx.strokeStyle = grid;
@@ -216,7 +216,7 @@ export class LineChart extends BaseChart {
       ctx.fillRect(x0, this.pad.t, Math.max(1, x1 - x0), this.plotH);
     }
     for (const l of this.opts.hLines || []) {
-      ctx.strokeStyle = l.color || css('--muted', '#8b95a7');
+      ctx.strokeStyle = l.color || css('--muted', '#8e9286');
       ctx.setLineDash(l.dash || [4, 4]);
       ctx.lineWidth = 1;
       const y = Math.round(this.yToPx(l.y)) + 0.5;
@@ -276,7 +276,7 @@ export class LineChart extends BaseChart {
     const markers = (this.opts.markers || []).filter((m) => m.x >= this.xRange[0] && m.x <= this.xRange[1]).sort((a, b) => a.x - b.x);
     for (const m of markers) {
       const x = Math.round(this.xToPx(m.x)) + 0.5;
-      const color = m.color || css('--accent', '#22d3ee');
+      const color = m.color || css('--accent', '#d9ff2e');
       ctx.strokeStyle = color;
       ctx.setLineDash([3, 3]);
       ctx.beginPath();
@@ -293,7 +293,7 @@ export class LineChart extends BaseChart {
       while (rows[row] && rows[row].some(([a, b]) => x0 < b && x1 > a)) row++;
       (rows[row] ??= []).push([x0, x1]);
       const y = this.pad.t + 4 + row * 13;
-      ctx.fillStyle = 'rgba(11,14,19,0.75)';
+      ctx.fillStyle = 'rgba(8,9,7,0.78)';
       ctx.fillRect(x0 + 1, y - 1, w - 2, 12);
       ctx.fillStyle = color;
       ctx.textAlign = 'left';
@@ -303,7 +303,7 @@ export class LineChart extends BaseChart {
 
     if (this.hoverX !== null && this.hoverX !== undefined) {
       const x = Math.round(this.xToPx(this.hoverX)) + 0.5;
-      ctx.strokeStyle = css('--muted', '#8b95a7');
+      ctx.strokeStyle = css('--muted', '#8e9286');
       ctx.globalAlpha = 0.6;
       ctx.beginPath();
       ctx.moveTo(x, this.pad.t);
@@ -411,7 +411,7 @@ export class Heatmap extends BaseChart {
     const ictx = this.img.getContext('2d');
     const data = ictx.createImageData(cols, rows);
     const [z0, z1] = this.zRange;
-    const empty = [18, 22, 29];
+    const empty = [14, 15, 12];
     for (let r = 0; r < rows; r++) {
       const row = this.opts.rows[rows - 1 - r]; // top row = highest throttle
       for (let c = 0; c < cols; c++) {

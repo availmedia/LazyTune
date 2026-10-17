@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>PWA check</title></head>
+<body>
+<pre id="out">running</pre>
+<script>
+// Checks the service worker installs, caches every app file, and that the manifest is valid.
+(async () => {
+  const out = {};
+  try {
+    const reg = await navigator.serviceWorker.register('../sw.js', { scope: '../' });
+    await new Promise((resolve) => {
+      const sw = reg.installing || reg.waiting || reg.active;
+      if (sw.state === 'activated') return resolve();
+      sw.addEventListener('statechange', () => sw.state === 'activated' && resolve());
+    });
+    const keys = await caches.keys();
+    const cache = await caches.open(keys.find((k) => k.startsWith('lazytune-')));
+    const files = (await cache.keys()).map((r) => new URL(r.url).pathname);
+    out.sw = 'activated';
+    out.cacheName = keys.join(',');
+    out.cachedCount = files.length;
+    out.hasMain = files.includes('/js/main.js');
+    out.hasIndex = files.includes('/index.html');
+    const m = await (await fetch('../manifest.webmanifest')).json();
+    out.manifest = { name: m.name, display: m.display, icons: m.icons.map((i) => i.sizes + (i.purpose ? ' ' + i.purpose : '')) };
+    for (const i of m.icons) {
+      const r = await fetch('../' + i.src);
+      out[i.src] = r.status;
+    }
+  } catch (e) {
+    out.error = String(e);
+  }
+  document.getElementById('out').textContent = 'RESULT ' + JSON.stringify(out);
+})();
+</script>
+</body>
+</html>

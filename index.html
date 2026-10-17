@@ -6,18 +6,22 @@
   <title>LazyTune</title>
   <meta name="description" content="Free Betaflight PID and filter tuner. Upload a blackbox log, get step response, noise analysis and safe, capped CLI recommendations for your flying style.">
   <meta name="color-scheme" content="dark">
-  <meta name="theme-color" content="#0b0e13">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230b0e13'/%3E%3Cpath d='M5 21c3 0 4-10 7-10s3 8 6 8 3-6 5-6 2 3 4 3' fill='none' stroke='%2322d3ee' stroke-width='2.6' stroke-linecap='round'/%3E%3C/svg%3E">
+  <meta name="theme-color" content="#050505">
+  <link rel="icon" type="image/png" href="icons/icon-192.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
   <header class="topbar">
     <a class="brand" href="./" aria-label="LazyTune home">
-      <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="var(--surface-2)"/><path d="M5 21c3 0 4-10 7-10s3 8 6 8 3-6 5-6 2 3 4 3" fill="none" stroke="var(--accent)" stroke-width="2.6" stroke-linecap="round"/></svg>
+      <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#0a0a0a" stroke="rgba(255,255,255,0.14)"/><path transform="translate(3.2 3.2) scale(0.8)" d="M5.8 5.6 C6.1 11.5 5.6 18.5 6 22.6 C6.3 24.4 7.6 24.8 9.2 24.8 C10.8 24.8 12.2 24.7 13.4 24.6 C15.4 24.5 16 14.2 18 10.4 C18.8 8.8 19.5 7.9 20.5 8 C21.7 8.2 21.9 10.4 23.1 10.4 C24.3 10.4 25 9.6 26.3 9.6 C27.9 9.6 27.6 11.4 26.6 12.6 C24 16 21.6 19.6 19.5 22.5 C18.6 23.9 19.3 24.7 20.8 24.6 C23 24.5 25.4 24.5 27.5 24.3" fill="none" stroke="var(--accent)" stroke-width="2.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
       <span class="brand-name">LazyTune</span>
       <span class="brand-tag">Blackbox tuner for Betaflight</span>
     </a>
     <nav class="topnav">
+      <button class="link-btn link-btn--accent" type="button" id="installBtn" hidden>Install app</button>
+      <button class="link-btn" type="button" data-open="install" id="installHelpBtn">Get the app</button>
       <button class="link-btn" type="button" data-open="how">How it works</button>
       <button class="link-btn" type="button" data-open="logging">How to log</button>
     </nav>
@@ -103,12 +107,12 @@
     <section class="content" aria-live="polite">
       <div id="emptyState" class="empty">
         <div class="empty-card">
-          <h1>Tune your quad from a blackbox log. Free.</h1>
-          <p>Drop a Betaflight log on the left. You get the noise spectrum, step response per axis and a short list of small, safety-checked changes as CLI text you paste into Betaflight yourself. Nothing is written to the quad, and the log never leaves your browser.</p>
+          <h1>Tune your quad from a blackbox log. <span class="accent">Free.</span></h1>
+          <p>Drop a Betaflight log on the left, or pull it straight off the quad over USB. You get the noise spectrum, step response per axis and a short list of small, safety-checked changes. Write them to the quad in one click (it backs everything up first and can undo), or copy the CLI. Your logs never leave your computer.</p>
           <div class="empty-steps">
             <div><b>1</b><span>Fly a pack with snappy rolls, flips and some throttle punches.</span></div>
-            <div><b>2</b><span>Drop the log here and pick your style.</span></div>
-            <div><b>3</b><span>Back up, paste the CLI, fly again, feel the motors.</span></div>
+            <div><b>2</b><span>Load the log and pick your style and quad size.</span></div>
+            <div><b>3</b><span>Write the round to the quad, fly again, feel the motors.</span></div>
           </div>
           <p class="fine">Works with Betaflight 4.3 and newer, including 2025.12 and 2026.6 CHIRP logs.</p>
         </div>
@@ -157,6 +161,18 @@
     <p><b>Sizes.</b> Whoops, cinewhoops, micros, 5", 6", 7", 8 to 10" and X-class each have their own P and D sanity ranges, D-to-P ceiling and secondary settings, taken from reviewed presets in Betaflight's official presets repository (UAV Tech, SupaflyFPV, Chris Rosser and others). Where those presets disagree, the app gives advice instead of a number.</p>
     <p><b>Thresholds.</b> The exact overshoot and noise limits are provisional and will be calibrated against real flight logs over time.</p>
     <p class="fine">Betaflight 2026.6 Autotune output is never copied blindly. CHIRP logs are analysed with the same rules and caps.</p>
+  </dialog>
+
+  <dialog id="dlg-install" class="dialog">
+    <form method="dialog"><button class="dialog-close" aria-label="Close">&times;</button></form>
+    <h2>Install LazyTune as an app</h2>
+    <p>LazyTune installs like a normal app on Windows and Mac. It gets its own window and icon, works without internet, and opens .BBL files.</p>
+    <ol>
+      <li>Open LazyTune in <b>Google Chrome</b> or <b>Microsoft Edge</b>. (Safari and Firefox cannot talk to flight controllers over USB.)</li>
+      <li>Click <b>Install app</b> at the top of this page, or the install icon at the right end of the address bar.</li>
+      <li>Done. LazyTune is now in your Start menu or Applications folder, and can be pinned to the taskbar or Dock.</li>
+    </ol>
+    <p class="fine" id="installState"></p>
   </dialog>
 
   <dialog id="dlg-logging" class="dialog">

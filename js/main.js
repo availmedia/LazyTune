@@ -8,6 +8,7 @@ import { STEP_TARGETS } from './engine/thresholds.js';
 import { initUsb } from './ui/usb.js';
 import { initApply } from './ui/apply.js';
 import { serialSupported } from './serial/fc.js';
+import { initPwa } from './ui/pwa.js';
 
 // ------------------------------------------------------------------ helpers
 
@@ -1046,6 +1047,7 @@ function initInputs() {
 
 initInputs();
 const usb = initUsb({ onLog: (file, bytes) => handleFile(file, bytes), toast });
+initPwa({ onFile: (file) => handleFile(file) });
 const applyUi = initApply({
   getContext: () => ({
     changes: selectedRecs().flatMap((r) => r.changes.map((c) => ({ name: c.name, from: c.from, to: c.to }))),
