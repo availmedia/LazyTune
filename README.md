@@ -1,8 +1,10 @@
 # LazyTune
 
-A free web app that tunes Betaflight quads (PIDs and filters) from blackbox logs. Drop in a `.BBL` / `.BFL` file, pick your flying style, and get the noise spectrum, step response and a short list of small, safety-checked changes as CLI text to paste into Betaflight.
+A free web app that tunes Betaflight quads (PIDs and filters) from blackbox logs. Plug the quad in (or drop in a `.BBL` / `.BFL` file), pick your flying style, and get the noise spectrum, step response and a short list of small, safety-checked changes. Write them to the quad over USB with a full backup and one-click undo, or copy them as CLI text. Your logs never leave your computer.
 
-Phase 1 (this version) is the log analyzer. Nothing is ever written to the quad, and the log never leaves the browser.
+**Use it:** https://availmedia.github.io/lazytune/ (Chrome or Edge on a computer to connect a quad over USB)
+
+> **Use at your own risk.** LazyTune changes flight controller settings. Always take props off while the quad is connected, check the changes it shows you, feel the motors after every flight, and keep the backup it downloads. You are the pilot in command. LazyTune comes with no warranty (see the license).
 
 ## Getting the app (Windows and Mac)
 
@@ -81,3 +83,11 @@ The overshoot, rise time and noise thresholds in `js/engine/thresholds.js` are p
 
 - Phase 2: done. USB log download, write with backup, verify and save, undo and full restore. Next: test on real quads.
 - Phase 3: calibrate the per-size baselines against real logs, and multi-round tuning history.
+
+## License
+
+Copyright (C) 2026 Avail Media LLC.
+
+LazyTune is free software under the GNU General Public License v3.0 (see `LICENSE`), the same license as Betaflight. You can use, share and change it; if you share a changed version, it has to stay free under the same license. It comes with no warranty.
+
+Betaflight is a trademark of its respective owners. LazyTune is an independent project and is not affiliated with or endorsed by the Betaflight team.
